@@ -107,6 +107,14 @@
               <path d="M4 10.5h16m-9 0v10" />
             </svg>
           </button>
+          <button type="button" class="cv-speed-dial-style" aria-label="画风调试台" title="画风调试台" @pointerdown.stop @click="openStyleWorkbench">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h2m4 0h10" />
+              <circle cx="11" cy="6" r="2" />
+              <circle cx="15" cy="12" r="2" />
+              <circle cx="8" cy="18" r="2" />
+            </svg>
+          </button>
         </div>
       </Transition>
 
@@ -146,6 +154,7 @@
   <!-- 短码 / 临时画廊：Teleport 到聊天内 cv-render -->
   <InlineGalleryRuntimeHost />
   <ComicRuntimeHost v-model:open="comicWorkspaceOpen" />
+  <StyleWorkbenchDialog v-model:open="styleWorkbenchOpen" />
   <!-- LLM 请求监视弹窗：由悬浮球次级菜单打开，实时查看内联生图的指令与模型响应 -->
   <LlmInspectorDrawer v-model:open="llmInspectorOpen" />
 </template>
@@ -170,6 +179,7 @@ import {
 } from '@/composables/useInlineImageGeneration';
 import InlineGalleryRuntimeHost from '@/panel/components/InlineGalleryRuntimeHost.vue';
 import ComicRuntimeHost from '@/panel/components/ComicRuntimeHost.vue';
+import StyleWorkbenchDialog from '@/panel/components/StyleWorkbenchDialog.vue';
 import LlmInspectorDrawer from '@/panel/components/LlmInspectorDrawer.vue';
 import { useLlmInspectorStore } from '@/store/llm-inspector';
 import { hasRunningImageGeneration } from '@/store/image-generation-activity';
@@ -240,6 +250,7 @@ const speedDialOpen = ref(false);
 /** LLM 请求监视弹窗开合状态 */
 const llmInspectorOpen = ref(false);
 const comicWorkspaceOpen = ref(false);
+const styleWorkbenchOpen = ref(false);
 /** 是否存在进行中的 LLM 会话（次级菜单红点提示） */
 const { hasRunningSession: hasRunningLlmSession } = storeToRefs(useLlmInspectorStore());
 
@@ -257,6 +268,12 @@ function openComicWorkspace(): void {
   speedDialOpen.value = false;
   exitSelectionMode();
   comicWorkspaceOpen.value = true;
+}
+
+function openStyleWorkbench(): void {
+  speedDialOpen.value = false;
+  exitSelectionMode();
+  styleWorkbenchOpen.value = true;
 }
 
 const settingsStore = useSettingsStore();

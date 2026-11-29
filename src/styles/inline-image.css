@@ -41,25 +41,13 @@
   bottom: calc(100% + 0.5em);
 }
 
-.cv-speed-dial-menu > .cv-speed-dial-comic > svg {
-  width: 1.3em;
-  height: 1.3em;
-}
-
-.cv-speed-dial-menu > .cv-speed-dial-comic:hover {
+.cv-speed-dial-menu > :is(.cv-speed-dial-comic, .cv-speed-dial-style):hover {
   background: color-mix(in srgb, var(--cv-primary-container) 18%, var(--cv-surface-container-high));
 }
 
 .cv-speed-dial-menu > button:focus-visible {
   outline: 2px solid var(--cv-primary-container);
   outline-offset: 2px;
-}
-
-@media (pointer: coarse) {
-  .cv-speed-dial-menu > .cv-speed-dial-comic {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }
 
 .cv-speed-dial-menu > button {
@@ -82,8 +70,13 @@
   transform: scale(0.96);
 }
 
-.cv-speed-dial-menu > button > i {
+.cv-speed-dial-menu > button > :is(i, svg) {
   font-size: 1.1em;
+}
+
+.cv-speed-dial-menu > button > svg {
+  width: 1em;
+  height: 1em;
 }
 
 /* 悬浮球红点（进行中的 LLM 会话提示）：次级菜单按钮与主悬浮球共用 */
@@ -189,7 +182,7 @@
     height: 2.35em;
   }
 
-  .cv-speed-dial-menu > button > i {
+  .cv-speed-dial-menu > button > :is(i, svg) {
     font-size: 1em;
   }
 }
