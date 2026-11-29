@@ -215,7 +215,7 @@ export async function buildComfyUIResolvedRequestFromPrompts(
   const hasLoraNode = loraPlan.assignments.length > 0;
   const mossPromptRoute = readMossWorkflowPromptRoute(workflow);
   applyModelMatch(workflow);
-  // MOSS 图内自行拼接；其他工作流只对实际注入 LoRA 的请求前置触发词。
+  // 旧原生布局图保留图内拼接；直接送入编码器的 Layout 在 summary.caption 内前置触发词。
   const triggeredPositivePrompt = hasLoraNode && !mossPromptRoute
     ? prependLoraTriggerWords(positivePrompt, loraTriggerWords)
     : positivePrompt;

@@ -19,21 +19,6 @@
     "inputs": { "model": ["1", 0], "clip": ["2", 0], "text": "", "loras": { "__value__": [] } },
     "_meta": { "title": "LoRA Manager 加载", "cosmosVision": { "loraBinding": { "mode": "active" } } }
   },
-  "5": {
-    "class_type": "TriggerWord Toggle (LoraManager)",
-    "inputs": {
-      "group_mode": false,
-      "default_active": true,
-      "allow_strength_adjustment": false,
-      "trigger_words": ["4", 2]
-    },
-    "_meta": { "title": "LoRA 触发词" }
-  },
-  "6": {
-    "class_type": "StringConcatenate",
-    "inputs": { "string_a": ["5", 0], "string_b": "", "delimiter": "\n" },
-    "_meta": { "title": "拼接 LoRA 触发词与正面提示词", "cosmosVision": { "promptBindings": { "string_b": "positive" } } }
-  },
   "7": {
     "class_type": "PrimitiveInt",
     "inputs": { "value": 1024 },
@@ -49,15 +34,10 @@
     "inputs": { "width": ["7", 0], "height": ["8", 0], "batch_size": 1 },
     "_meta": { "title": "单张画布" }
   },
-  "10": {
-    "class_type": "MOSSImageLayoutPrompt",
-    "inputs": { "prompt": ["6", 0], "element": { "__value__": [] }, "width": ["7", 0], "height": ["8", 0], "character_boxes": "" },
-    "_meta": { "title": "MOSS Layout（无分格时直通）", "cosmosVision": { "mossLayoutPrompt": true } }
-  },
   "11": {
     "class_type": "CLIPTextEncode",
-    "inputs": { "clip": ["4", 1], "text": ["10", 0] },
-    "_meta": { "title": "编码正面提示词" }
+    "inputs": { "clip": ["4", 1], "text": "" },
+    "_meta": { "title": "正面提示词", "cosmosVision": { "promptBindings": { "text": "positive" } } }
   },
   "12": {
     "class_type": "CLIPTextEncode",

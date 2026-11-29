@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prependLoraTriggerWords } from '@/services/comfyui/lora-presets';
+import { prependLoraTriggerWords, stripLoraTriggerWords } from '@/services/comfyui/lora-presets';
 import type { ComfyUILoraPresetSettings, ComfyUILoraSetting, ComfyUISettings } from '@/constants/comfyui';
 import { createMockFetch } from '../../../helpers/fetch-mocks';
 
@@ -23,6 +23,20 @@ describe('comfyui lora trigger words', () => {
     expect(prependLoraTriggerWords('1girl\ntriggerA, masterpiece', ['triggerA'])).toBe(
       '1girl\ntriggerA, masterpiece',
     );
+  });
+
+  it('只在 MOSS Layout 的 caption 中添加和剥离 LoRA 触发词', () => {
+    const layout = {
+      summary: { caption: 'One complete comic page', canvas: 'multi_panel' },
+      items: [{ label: 'text', caption: 'A balloon', text: '晚安。', bbox: [-120, -60, 0, 60] }],
+      bbox_coord_space: 'abs_centralized',
+      bbox_format: 'yxyx',
+    };
+    const prompt = JSON.stringify(layout);
+    const withTrigger = prependLoraTriggerWords(prompt, ['triggerA']);
+    expect(JSON.parse(withTrigger)).toEqual({ ...layout, summary: { ...layout.summary, caption: 'triggerA, One complete comic page' } });
+    expect(prependLoraTriggerWords(withTrigger, ['TriggerA'])).toBe(withTrigger);
+    expect(JSON.parse(stripLoraTriggerWords(withTrigger, ['triggerA']))).toEqual(layout);
   });
 });
 

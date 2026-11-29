@@ -10,9 +10,13 @@ import {
   PREVIOUS_SHARED_COMIC_DIRECTION,
 } from '@/constants/comic-prompt';
 import defaultPresets, {
+  DEFAULT_PROMPT_LLM_ASSISTANT_MESSAGE_ID,
+  DEFAULT_PROMPT_LLM_JAILBREAK_MESSAGE_ID,
   DEFAULT_PROMPT_LLM_OUTPUT_FORMAT_ID,
   DEFAULT_PROMPT_LLM_PARTICIPANT_MESSAGE_ID,
   DEFAULT_PROMPT_LLM_PRESET_ID,
+  DEFAULT_PROMPT_LLM_START_MESSAGE_ID,
+  DEFAULT_PROMPT_LLM_SYSTEM_MESSAGE_ID,
 } from '@/constants/default-prompt-llm-preset';
 import { PROMPT_LLM_PARTICIPANT_TOKEN } from '@/constants/prompt-llm-tokens';
 import type { PromptLlmMessage, PromptLlmMessagePresetSettings } from '@/constants/prompt-llm';
@@ -60,6 +64,45 @@ describe('共享预设的漫画条目', () => {
     const runtime = { historyContent: '整楼', participantContent: '人物参考', focusParagraphContent: '片段', specialRequestContent: '' };
     expect((await buildPromptLlmOrderedPrompts(shared, runtime, normalComfyUI)).map(item => item.content)).toEqual(['人物参考', '单图格式']);
     expect((await buildPromptLlmOrderedPrompts(shared, runtime, comicComfyUI)).map(item => item.content)).toEqual(['人物参考', direction.content]);
+  });
+
+  it('基础会话和漫画条目一起发送，但不绕过原有开关和显式触发条件', async () => {
+    const optional = message(DEFAULT_PROMPT_LLM_JAILBREAK_MESSAGE_ID, { enabled: false, content: '可选基础条目' });
+    const system = message(DEFAULT_PROMPT_LLM_SYSTEM_MESSAGE_ID, { content: '系统提示词', useInComic: false });
+    const shared = preset('shared', [
+      message(DEFAULT_PROMPT_LLM_START_MESSAGE_ID, { content: '启动', useInComic: false }),
+      optional,
+      message(DEFAULT_PROMPT_LLM_ASSISTANT_MESSAGE_ID, { role: 'assistant', content: '任务确认' }),
+      system,
+      ...DEFAULT_COMIC_PROMPT_ENTRIES,
+    ]);
+    const runtime = { historyContent: '整楼', participantContent: '', focusParagraphContent: '片段', specialRequestContent: '', comicPageCountContent: '3' };
+    const includedIds: string[] = [];
+    const track = (entry: PromptLlmMessage) => includedIds.push(entry.id);
+    await buildPromptLlmOrderedPrompts(shared, runtime, comicComfyUI, track);
+    expect(includedIds).toEqual([
+      DEFAULT_PROMPT_LLM_START_MESSAGE_ID,
+      DEFAULT_PROMPT_LLM_ASSISTANT_MESSAGE_ID,
+      DEFAULT_PROMPT_LLM_SYSTEM_MESSAGE_ID,
+      ...DEFAULT_COMIC_PROMPT_ENTRIES.map(entry => entry.id),
+    ]);
+
+    optional.enabled = true;
+    system.triggerMatchMode = 'all_match';
+    system.triggerComicMode = false;
+    includedIds.length = 0;
+    await buildPromptLlmOrderedPrompts(shared, runtime, comicComfyUI, track);
+    expect(includedIds).toContain(optional.id);
+    expect(includedIds).not.toContain(system.id);
+  });
+
+  it('正文未变的旧启动条目副本不再被旧版自动标记挡住', async () => {
+    const original = getActivePromptLlmPreset(defaultPresets).messages.find(entry => entry.id === DEFAULT_PROMPT_LLM_START_MESSAGE_ID)!;
+    const copied = { ...original, id: 'copied-start', useInComic: false };
+    const runtime = { historyContent: '整楼', participantContent: '', focusParagraphContent: '片段', specialRequestContent: '' };
+    const includedIds: string[] = [];
+    await buildPromptLlmOrderedPrompts(preset('shared', [copied]), runtime, comicComfyUI, entry => includedIds.push(entry.id));
+    expect(includedIds).toEqual([copied.id]);
   });
 
   it('只把实际发送的漫画格式条目标记为已命中，包括复制和改名的条目', async () => {

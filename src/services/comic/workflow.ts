@@ -1,11 +1,15 @@
 import {
   DEFAULT_COMFYUI_WORKFLOW_PRESET_ID,
   DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA,
+  DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS,
   type ComfyUISettings,
   type ComfyUIWorkflowPreset,
 } from '@/constants/comfyui';
 import type { CosmosVisionSettings } from '@/constants/novelai';
 import { generateComfyUIImageFromPrompts } from '@/services/comfyui/api';
+import { listEffectiveComfyUILoraPresets } from '@/services/comfyui/lora-node-bindings';
+import { getActiveComfyUILoraPreset } from '@/services/comfyui/lora-presets';
+import { resolveComfyUILoraTriggerWordsForPresets } from '@/services/comfyui/lora-trigger-words';
 import { readPromptBindings, validateImageBindings, validateImageOutput, validatePromptBindings } from '@/services/comfyui/meta';
 import { readMossWorkflowPromptRoute } from '@/services/comfyui/moss-layout';
 import { normalizeComfyUIUrl, parseComfyUIWorkflow } from '@/services/comfyui/parse';
@@ -72,10 +76,18 @@ export function resolveComicWorkflow(settings: Pick<CosmosVisionSettings, 'comic
     : { comfyui, layoutMode: 'caption' };
 }
 
-/** 有原生 Layout 拼接链时启用节点绑定的 LoRA 组；自定义普通绑定仍直传 JSON。 */
-export function generateComicPage(workflow: ComicWorkflow, positivePrompt: string): Promise<Blob> {
-  return generateComfyUIImageFromPrompts(workflow.comfyui, { positivePrompt, negativePrompt: '' }, {
-    ...(workflow.layoutMode === 'native' ? {} : { loraNodes: [] }),
-    loraTriggerWords: [],
-  });
+/** 内置直连工作流由插件拼接实际 LoRA 触发词；自定义工作流沿用原来的处理方式。 */
+export async function generateComicPage(workflow: ComicWorkflow, positivePrompt: string): Promise<Blob> {
+  const { comfyui } = workflow;
+  const prompts = { positivePrompt, negativePrompt: '' };
+  if (workflow.layoutMode === 'native') return generateComfyUIImageFromPrompts(comfyui, prompts, { loraTriggerWords: [] });
+  const preset = comfyui.workflowPresets.presets.find(item => item.id === comfyui.workflowPresets.activePresetId);
+  if (preset?.id !== DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS) {
+    return generateComfyUIImageFromPrompts(comfyui, prompts, { loraNodes: [], loraTriggerWords: [] });
+  }
+  const effectivePresets = listEffectiveComfyUILoraPresets(
+    preset.workflowJson, comfyui.loraPresets, getActiveComfyUILoraPreset(comfyui.loraPresets),
+  );
+  const loraTriggerWords = await resolveComfyUILoraTriggerWordsForPresets(comfyui, effectivePresets);
+  return generateComfyUIImageFromPrompts(comfyui, prompts, { loraTriggerWords });
 }

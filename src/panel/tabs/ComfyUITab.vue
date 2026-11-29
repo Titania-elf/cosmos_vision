@@ -267,7 +267,7 @@ const isImportVisible = ref(false);
 const DEFAULT_WORKFLOW_DESCRIPTIONS: Record<string, string> = {
   [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID]: 'ComfyUI + Lora-Manager 默认模板',
   [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA]: 'UNETLoader + RegexMatch 分流 Krea-2 / Anima',
-  [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS]: 'MOSS-Image SFT 单采，LoRA Manager 加载并在图内拼接触发词，支持漫画 Layout',
+  [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS]: 'MOSS-Image SFT 单采，LoRA Manager 加载，正面提示词直连文本编码器',
 };
 
 /** 可导入的默认工作流初始预设 */

@@ -2,7 +2,7 @@ import { extension_settings } from '@sillytavern/scripts/extensions';
 import { saveSettingsDebounced } from '@sillytavern/script';
 import { useLocalStorage } from '@vueuse/core';
 import { z } from 'zod';
-import { IMAGE_SOURCES } from '@/constants/comfyui';
+import { DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS, IMAGE_SOURCES } from '@/constants/comfyui';
 import type { ComfyUILoraPresetSettings } from '@/constants/comfyui';
 import {
   DARK_MODE_STORAGE_KEY,
@@ -47,6 +47,7 @@ import {
   type PromptProfilesSettings,
 } from '@/constants/novelai';
 import { mergeLegacyComicPromptPresets, migrateComicOutputFormatPresets } from '@/services/comic/preset';
+import { migrateBuiltinMossDirectPrompt } from '@/services/comfyui/moss-layout';
 import { normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import {
   RANDOM_PRESET_POOL_SIDES,
@@ -364,7 +365,20 @@ function normalizeSettings(value: unknown): PlainRecord {
   normalizeLegacyPromptLlmConnection(record);
   normalizeLegacyComicPresets(record);
   normalizeComicOutputFormat(record);
+  normalizeBuiltinMossWorkflow(record);
   return defaultsDeepArrayAtomic(record);
+}
+
+/** 仅升级已保存的内置 MOSS 工作流；其它预设的节点连线不动。 */
+function normalizeBuiltinMossWorkflow(record: PlainRecord): void {
+  const workflowPresets = toPlainRecord(toPlainRecord(record.comfyui).workflowPresets);
+  if (!Array.isArray(workflowPresets.presets)) return;
+  for (const value of workflowPresets.presets) {
+    const preset = toPlainRecord(value);
+    if (preset.id === DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS && typeof preset.workflowJson === 'string') {
+      preset.workflowJson = migrateBuiltinMossDirectPrompt(preset.workflowJson);
+    }
+  }
 }
 
 /** 共享预设的条目数组不会合并默认值；给已有配置一次性补入新格式条目。 */

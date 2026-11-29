@@ -93,7 +93,7 @@ export function dedupeTriggerWords(words: readonly string[]): string[] {
 }
 
 /**
- * 将触发词前置到正向提示词最前面，提示词中已有的触发词不再重复注入
+ * 将触发词前置到提示词；MOSS Layout 只在 summary.caption 内插入。
  * @param positivePrompt 已拼接完成的正向提示词
  * @param triggerWords 当前激活 LoRA 的触发词
  * @returns 前置触发词后的正向提示词
@@ -101,6 +101,11 @@ export function dedupeTriggerWords(words: readonly string[]): string[] {
 export function prependLoraTriggerWords(positivePrompt: string, triggerWords: readonly string[]): string {
   const trimmedPrompt = positivePrompt.trim();
   if (!triggerWords.length) return trimmedPrompt;
+  const prepend = (text: string) => prependPlainTriggerWords(text.trim(), triggerWords);
+  return mapMossLayoutCaption(trimmedPrompt, prepend) ?? prepend(trimmedPrompt);
+}
+
+function prependPlainTriggerWords(trimmedPrompt: string, triggerWords: readonly string[]): string {
   const promptTokens = readPromptTokens(trimmedPrompt);
   const freshWords = triggerWords
     .map(word => word.trim())
@@ -124,14 +129,34 @@ export function stripLoraTriggerWords(prompt: string, triggerWords: readonly str
       .filter(Boolean),
   );
   if (!targetSet.size) return prompt;
-  const tokens = prompt
-    .split(/[\n,]+/)
-    .map(token => token.trim())
-    .filter(Boolean);
-  const coreStart = tokens.findIndex(token => !targetSet.has(token.toLowerCase()));
-  if (coreStart === -1) return '';
-  if (coreStart === 0) return prompt;
-  return tokens.slice(coreStart).join(', ');
+  const strip = (text: string) => {
+    const tokens = text.split(/[\n,]+/).map(token => token.trim()).filter(Boolean);
+    const coreStart = tokens.findIndex(token => !targetSet.has(token.toLowerCase()));
+    if (coreStart === -1) return '';
+    return coreStart === 0 ? text : tokens.slice(coreStart).join(', ');
+  };
+  return mapMossLayoutCaption(prompt, strip) ?? strip(prompt);
+}
+
+/** 如为正式 MOSS Layout，只改 caption，保持台词、坐标和其他字段原样。 */
+function mapMossLayoutCaption(prompt: string, update: (caption: string) => string): string | undefined {
+  if (!prompt.trimStart().startsWith('{')) return undefined;
+  let layout: unknown;
+  try {
+    layout = JSON.parse(prompt);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(layout) || layout.bbox_coord_space !== 'abs_centralized' || layout.bbox_format !== 'yxyx'
+    || !Array.isArray(layout.items) || !isRecord(layout.summary) || typeof layout.summary.caption !== 'string') {
+    return undefined;
+  }
+  const caption = update(layout.summary.caption);
+  return caption === layout.summary.caption ? prompt : JSON.stringify({ ...layout, summary: { ...layout.summary, caption } });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

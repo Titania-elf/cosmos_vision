@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { isLinkRef } from '@/services/comfyui/link';
-import { readNodeMeta } from '@/services/comfyui/meta';
+import { readNodeMeta, setPromptBinding } from '@/services/comfyui/meta';
+import { parseComfyUIWorkflow, serializeComfyUIWorkflow } from '@/services/comfyui/parse';
 import type { ComfyUIWorkflow, ComfyUIWorkflowNode } from '@/services/comfyui/types';
 
 /** 浏览器交给原生 MOSS 组装节点的内部相对坐标，不是最终模型提示词格式。 */
@@ -22,22 +23,70 @@ const mossLayoutSchema = z.object({
 });
 
 interface MossWorkflowPromptRoute {
+  layoutNodeId: string;
   layoutNode: ComfyUIWorkflowNode;
+  concatNodeId: string;
   concatNode: ComfyUIWorkflowNode;
 }
 
 /** 只接管明确标记、且其上游正面输入仍绑定到拼接节点的工作流。 */
 export function readMossWorkflowPromptRoute(workflow: ComfyUIWorkflow): MossWorkflowPromptRoute | undefined {
-  for (const layoutNode of Object.values(workflow)) {
+  for (const [layoutNodeId, layoutNode] of Object.entries(workflow)) {
     if (layoutNode.class_type !== 'MOSSImageLayoutPrompt' || readNodeMeta(layoutNode).mossLayoutPrompt !== true) continue;
     const input = layoutNode.inputs.prompt;
     if (!isLinkRef(input) || input[1] !== 0) continue;
-    const concatNode = workflow[String(input[0])];
+    const concatNodeId = String(input[0]);
+    const concatNode = workflow[concatNodeId];
     if (concatNode?.class_type === 'StringConcatenate' && readNodeMeta(concatNode).promptBindings?.string_b === 'positive') {
-      return { layoutNode, concatNode };
+      return { layoutNodeId, layoutNode, concatNodeId, concatNode };
     }
   }
   return undefined;
+}
+
+/** 迁移旧内置模板的提示词链，不重建用户已调过的采样、模型、画布或 LoRA。 */
+export function migrateBuiltinMossDirectPrompt(workflowJson: string): string {
+  let workflow: ComfyUIWorkflow;
+  try {
+    workflow = parseComfyUIWorkflow(workflowJson);
+  } catch {
+    return workflowJson;
+  }
+  const route = readMossWorkflowPromptRoute(workflow);
+  if (!route || typeof route.concatNode.inputs.string_b !== 'string') return workflowJson;
+
+  const encoders = readNodeConsumers(workflow, route.layoutNodeId);
+  if (!encoders.length || encoders.some(target =>
+    target.node.class_type !== 'CLIPTextEncode' || target.inputName !== 'text' || target.outputIndex !== 0
+    || readNodeMeta(target.node).promptBindings?.text === 'negative',
+  )) return workflowJson;
+  const concatTargets = readNodeConsumers(workflow, route.concatNodeId);
+  if (concatTargets.length !== 1 || concatTargets[0].nodeId !== route.layoutNodeId || concatTargets[0].inputName !== 'prompt') {
+    return workflowJson;
+  }
+
+  const originalPrompt = route.concatNode.inputs.string_b;
+  for (const target of encoders) {
+    target.node.inputs.text = originalPrompt;
+    setPromptBinding(workflow, target.nodeId, 'text', 'positive');
+  }
+  delete workflow[route.layoutNodeId];
+  delete workflow[route.concatNodeId];
+
+  const triggerLink = route.concatNode.inputs.string_a;
+  if (isLinkRef(triggerLink)) {
+    const triggerNodeId = String(triggerLink[0]);
+    if (workflow[triggerNodeId]?.class_type === 'TriggerWord Toggle (LoraManager)' && !readNodeConsumers(workflow, triggerNodeId).length) {
+      delete workflow[triggerNodeId];
+    }
+  }
+  return serializeComfyUIWorkflow(workflow);
+}
+
+function readNodeConsumers(workflow: ComfyUIWorkflow, sourceNodeId: string) {
+  return Object.entries(workflow).flatMap(([nodeId, node]) => Object.entries(node.inputs).flatMap(([inputName, input]) =>
+    isLinkRef(input) && String(input[0]) === sourceNodeId ? [{ nodeId, node, inputName, outputIndex: input[1] }] : [],
+  ));
 }
 
 /** 把现有 Layout 拆成画面描述和框。图内拼接触发词后，原生节点重新序列化成合法 JSON。 */
