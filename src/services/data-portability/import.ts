@@ -307,7 +307,10 @@ function createSectionImporters(
     imagePromptPresets: payload => importImagePromptPresets(result.settings, payload, result),
     novelAIVibeBundle: payload => importNovelAIVibeBundle(result.settings, payload, result),
     promptLlmSettings: payload => mergeObject(result.settings.promptLlm, payload, result),
-    promptLlmMessagePresets: payload => importPromptLlmMessagePresets(result.settings, payload, result),
+    promptLlmMessagePresets: payload => importPromptLlmMessagePresets(result.settings.promptLlmMessagePresets, payload, result),
+    comicPromptLlmMessagePresets: payload =>
+      importPromptLlmMessagePresets(result.settings.comicPromptLlmMessagePresets, payload, result),
+    comicSettings: payload => assignObjectSection(result.settings.comic, payload, ['workflowPresetId', 'resolutionTargetKey'], result),
     promptProfiles: payload => importPromptProfiles(result.settings, payload, result),
     randomPresetPools: payload => importRandomPresetPools(result.settings, payload, result),
     inlineFavoritesBundle: payload => importInlineFavoritesBundle(payload, result, zipImageReader),
@@ -357,17 +360,16 @@ function mergeNovelAISettings(target: NovelAISettings, payload: unknown, result:
 
 /**
  * 导入提示词 LLM 消息预设(按 id 合并:相同 id 覆盖,本地独有保留,导入独有追加)
- * @param settings 目标设置
+ * @param target 指定用途的预设集合，不跨选段和漫画合并
  * @param payload 外部 payload
  * @param result 导入结果
  */
-function importPromptLlmMessagePresets(settings: CosmosVisionSettings, payload: unknown, result: DataImportResult): void {
+function importPromptLlmMessagePresets(target: PromptLlmMessagePresetSettings, payload: unknown, result: DataImportResult): void {
   const incoming = toPromptLlmPresetSettings(payload);
-  const merged = mergeById(settings.promptLlmMessagePresets.presets, incoming.presets);
-  const activePresetId = merged.some(preset => preset.id === incoming.activePresetId)
-    ? incoming.activePresetId
-    : settings.promptLlmMessagePresets.activePresetId;
-  settings.promptLlmMessagePresets = { activePresetId, presets: merged };
+  target.presets = mergeById(target.presets, incoming.presets);
+  if (target.presets.some(preset => preset.id === incoming.activePresetId)) {
+    target.activePresetId = incoming.activePresetId;
+  }
   result.imported += incoming.presets.length;
 }
 

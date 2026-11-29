@@ -22,7 +22,8 @@ import {
 } from '@/services/novelai/vibe-file';
 import { importNovelAIVibePayloadsAsPreset } from '@/services/novelai/vibe-import';
 
-export type PresetPackageSection = Extract<DataPortabilitySectionId, 'imagePromptPresets' | 'novelAIVibeBundle' | 'promptLlmMessagePresets'>;
+type LlmPresetPackageSection = 'promptLlmMessagePresets' | 'comicPromptLlmMessagePresets';
+export type PresetPackageSection = Extract<DataPortabilitySectionId, 'imagePromptPresets' | 'novelAIVibeBundle' | LlmPresetPackageSection>;
 export type ImagePromptPresetKind = keyof ImagePromptPresetSettings;
 
 const JSON_FILE_NAME_PATTERN = /\.json$/i;
@@ -31,14 +32,19 @@ const JSON_FILE_NAME_PATTERN = /\.json$/i;
  * 导出当前激活的 LLM 消息预设
  * @param settings 当前设置
  * @param appVersion 插件版本
+ * @param section 选段或漫画的预设集合
  */
-export function downloadActivePromptLlmPresetPackage(settings: CosmosVisionSettings, appVersion?: string): void {
-  const { activePresetId, presets } = settings.promptLlmMessagePresets;
+export function downloadActivePromptLlmPresetPackage(
+  settings: CosmosVisionSettings,
+  appVersion?: string,
+  section: LlmPresetPackageSection = 'promptLlmMessagePresets',
+): void {
+  const { activePresetId, presets } = settings[section];
   const preset = presets.find(item => item.id === activePresetId);
   if (!preset) throw new Error('未找到当前激活的 LLM 预设');
   downloadPresetPayloadFile(
-    { promptLlmMessagePresets: { activePresetId: preset.id, presets: [_.cloneDeep(preset)] } },
-    ['promptLlmMessagePresets'],
+    { [section]: { activePresetId: preset.id, presets: [_.cloneDeep(preset)] } },
+    [section],
     preset.name,
     appVersion,
   );
@@ -382,6 +388,7 @@ function buildPresetFileName(sections: readonly DataPortabilitySectionId[], pres
  * @returns 文件名前缀
  */
 function resolvePresetFileScope(sections: readonly DataPortabilitySectionId[]): string {
+  if (sections.includes('comicPromptLlmMessagePresets')) return 'comic-llm';
   if (sections.includes('promptLlmMessagePresets')) return 'llm';
   if (sections.includes('novelAIVibeBundle')) return 'novelai-vibe';
   return 'image-prompt';

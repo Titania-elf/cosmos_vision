@@ -1,3 +1,4 @@
+import type { ComicSettings } from '@/constants/comic';
 import type { ComfyUISettings, ImageSource } from '@/constants/comfyui';
 import type { ImagePromptPresetReferences, ImagePromptPresetSettings } from '@/constants/image-prompt';
 import type { NpcLibrarySettings } from '@/constants/npc-library';
@@ -266,6 +267,8 @@ export interface CosmosVisionSettings {
   comfyui: ComfyUISettings;
   promptLlm: PromptLlmSettings;
   promptLlmMessagePresets: PromptLlmMessagePresetSettings;
+  comic: ComicSettings;
+  comicPromptLlmMessagePresets: PromptLlmMessagePresetSettings;
   promptProfiles: PromptProfilesSettings;
   npcLibrary: NpcLibrarySettings;
   randomPresetPools: RandomPresetPoolSettings;

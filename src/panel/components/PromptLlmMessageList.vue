@@ -155,7 +155,7 @@
             />
             <Popover ref="macroPopover" :base-z-index="MACRO_POPOVER_BASE_Z_INDEX" :pt="MACRO_POPOVER_PT">
               <CvMiniButton
-                v-for="option in PROMPT_LLM_TOKEN_OPTIONS"
+                v-for="option in messageTokenOptions"
                 :key="option.token"
                 :label="option.label"
                 class="cv-macro-button-root cv-macro-option-button"
@@ -221,6 +221,7 @@ import PromptLlmTriggerEditor from '@/panel/components/PromptLlmTriggerEditor.vu
 import CvMiniButton from '@/panel/components/CvMiniButton.vue';
 import CvMiniToggleSwitch from '@/panel/components/CvMiniToggleSwitch.vue';
 import {
+  COMIC_PROMPT_TOKEN_OPTIONS,
   MACRO_POPOVER_BASE_Z_INDEX,
   MACRO_POPOVER_PT,
   type MacroPopoverInstance,
@@ -277,7 +278,9 @@ const ROLE_OPTIONS = [
   { label: ROLE_LABELS.assistant, value: 'assistant' },
 ];
 
+const props = defineProps<{ comic?: boolean }>();
 const messages = defineModel<PromptLlmMessage[]>({ required: true });
+const messageTokenOptions = computed(() => props.comic ? COMIC_PROMPT_TOKEN_OPTIONS : PROMPT_LLM_TOKEN_OPTIONS);
 const showConfirm = inject<ShowConfirm>('showConfirm');
 const entryList = ref<InstanceType<typeof PromptEntryList> | null>(null);
 const entryStatusMap = ref<Record<string, ResolvedPromptSourceEntry>>({});

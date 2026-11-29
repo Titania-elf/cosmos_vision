@@ -1,6 +1,7 @@
 import type { PopoverPassThroughOptions } from 'primevue/popover';
 import './prompt-llm-macro-popover.css';
 import { PROMPT_LLM_COMPOSITION_TOKEN } from '@/constants/image-composition';
+import { COMIC_PAGE_COUNT_TOKEN, COMIC_STORY_TOKEN } from '@/constants/comic';
 
 import {
   PROMPT_LLM_FIXED_NEGATIVE_TAGS_TOKEN,
@@ -18,6 +19,12 @@ export const PROMPT_LLM_TOKEN_OPTIONS = [
   { label: '焦点段落', token: PROMPT_LLM_FOCUS_PARAGRAPH_TOKEN },
   { label: '特别要求', token: PROMPT_LLM_SPECIAL_REQUEST_TOKEN },
   { label: '自动构图', token: PROMPT_LLM_COMPOSITION_TOKEN },
+] as const;
+
+export const COMIC_PROMPT_TOKEN_OPTIONS = [
+  { label: '整楼正文', token: COMIC_STORY_TOKEN },
+  { label: '漫画页数', token: COMIC_PAGE_COUNT_TOKEN },
+  { label: '人物信息', token: PROMPT_LLM_PARTICIPANT_TOKEN },
 ] as const;
 
 export const PROMPT_PERSON_TOKEN_OPTIONS = [

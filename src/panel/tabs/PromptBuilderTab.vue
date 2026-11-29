@@ -1,7 +1,17 @@
 <template>
   <div class="flex flex-col gap-0">
-    <h2 class="cv-section-title">历史上下文</h2>
-    <div class="cv-section-body">
+    <SelectButton
+      v-model="presetKind"
+      class="mb-(--cv-space-5xl)"
+      :options="presetKindOptions"
+      option-label="label"
+      option-value="value"
+      :allow-empty="false"
+      aria-label="提示词预设用途"
+    />
+    <ComicWorkflowBinding v-if="isComicMode" />
+    <h2 v-if="!isComicMode" class="cv-section-title">历史上下文</h2>
+    <div v-if="!isComicMode" class="cv-section-body">
       <div>
         <div class="flex flex-col gap-(--cv-space-5xl)">
           <div class="cv-field" data-cv-tutorial="prompt-llm-builder-auto-character-info">
@@ -39,17 +49,17 @@
       </div>
     </div>
 
-    <AutoCompositionPanel class="mb-(--cv-space-5xl)" />
+    <AutoCompositionPanel v-if="!isComicMode" class="mb-(--cv-space-5xl)" />
 
     <div data-cv-tutorial="prompt-llm-builder-preset">
       <div class="mb-(--cv-space-5xl)">
-        <h2 class="cv-section-title">提示词生成预设</h2>
+        <h2 class="cv-section-title">{{ isComicMode ? '漫画提示词预设' : '提示词生成预设' }}</h2>
       </div>
 
       <PresetSelector
         class="mb-(--cv-space-5xl)"
         :presets="presetOptions"
-        :active-preset-id="settings.promptLlmMessagePresets.activePresetId"
+        :active-preset-id="presetCollection.activePresetId"
         show-portability
         import-via-dialog
         @update:active-preset-id="updatePresetId"
@@ -63,17 +73,17 @@
 
       <PresetImportDialog
         v-model:visible="isImportVisible"
-        title="导入提示词生成预设"
+        :title="isComicMode ? '导入漫画提示词预设' : '导入提示词生成预设'"
         :defaults="defaultPresetImportOptions"
-        :existing-ids="settings.promptLlmMessagePresets.presets.map(preset => preset.id)"
+        :existing-ids="presetCollection.presets.map(preset => preset.id)"
         @import-file="importPresetPackage"
         @import-defaults="importDefaults"
       />
     </div>
 
-    <PromptLlmMessageList v-model="messages" />
+    <PromptLlmMessageList :key="presetSection" v-model="messages" :comic="isComicMode" />
 
-    <div class="mb-(--cv-space-3xl) flex items-center gap-(--cv-space-sm)">
+    <div v-if="!isComicMode" class="mb-(--cv-space-3xl) flex items-center gap-(--cv-space-sm)">
       <h2 class="cv-section-title mt-(--cv-space-10xl) mb-0 inline-flex items-center gap-(--cv-space-sm)">
         <span>Tag提取规则</span>
         <div
@@ -90,7 +100,7 @@
         </div>
       </h2>
     </div>
-    <div class="cv-section-body">
+    <div v-if="!isComicMode" class="cv-section-body">
       <div class="cv-field">
         <div class="cv-field-control">
           <label class="cv-field-inline" style="margin-bottom: 0">
@@ -194,6 +204,8 @@
 <script setup lang="ts">
 import { uuidv4 } from '@sillytavern/scripts/utils';
 import AutoCompositionPanel from '@/panel/components/AutoCompositionPanel.vue';
+import ComicWorkflowBinding from '@/panel/components/ComicWorkflowBinding.vue';
+import { DEFAULT_COMIC_PROMPT_PRESETS } from '@/constants/comic';
 import PresetImportDialog from '@/panel/components/PresetImportDialog.vue';
 import PresetSelector from '@/panel/components/PresetSelector.vue';
 import PromptLlmMessageList from '@/panel/components/PromptLlmMessageList.vue';
@@ -294,8 +306,17 @@ const extractModeOptions = [
   { label: '正则', value: 'regex' },
 ];
 
+const presetKind = ref<'illustration' | 'comic'>('illustration');
+const presetKindOptions = [
+  { label: '选段插画', value: 'illustration' },
+  { label: '画漫画', value: 'comic' },
+];
+const isComicMode = computed(() => presetKind.value === 'comic');
+const presetSection = computed(() => isComicMode.value ? 'comicPromptLlmMessagePresets' : 'promptLlmMessagePresets');
+const presetCollection = computed(() => settings[presetSection.value]);
+const builtInPresets = computed(() => isComicMode.value ? DEFAULT_COMIC_PROMPT_PRESETS.presets : defaultPromptLlmPresetSettings.presets);
 const activePreset = computed(() => {
-  const { activePresetId, presets } = settings.promptLlmMessagePresets;
+  const { activePresetId, presets } = presetCollection.value;
   return presets.find(preset => preset.id === activePresetId) ?? presets[0];
 });
 
@@ -307,13 +328,13 @@ const showConfirm = inject<(options: ConfirmOptions) => Promise<boolean>>('showC
 const isImportVisible = ref(false);
 
 /** 可导入的默认提示词生成预设选项 */
-const defaultPresetImportOptions = defaultPromptLlmPresetSettings.presets.map(preset => ({
+const defaultPresetImportOptions = computed(() => builtInPresets.value.map(preset => ({
   id: preset.id,
   name: preset.name,
-}));
+})));
 
 const presetOptions = computed(() => {
-  return settings.promptLlmMessagePresets.presets.map(preset => ({
+  return presetCollection.value.presets.map(preset => ({
     id: preset.id,
     name:
       preset.name?.trim() ||
@@ -326,7 +347,7 @@ const presetOptions = computed(() => {
  * @param id 预设 ID
  */
 function updatePresetId(id: string): void {
-  settings.promptLlmMessagePresets.activePresetId = id;
+  presetCollection.value.activePresetId = id;
 }
 
 /**
@@ -347,8 +368,8 @@ async function createPresetPrompt(): Promise<void> {
     name: trimmed,
     messages: [],
   };
-  settings.promptLlmMessagePresets.presets.push(normalizePresetMessages(preset));
-  settings.promptLlmMessagePresets.activePresetId = newId;
+  presetCollection.value.presets.push(normalizePresetMessages(preset));
+  presetCollection.value.activePresetId = newId;
   toastr.success(`预设 "${trimmed}" 已创建`);
 }
 
@@ -377,8 +398,8 @@ async function clonePreset(): Promise<void> {
     name: trimmed,
     messages: copiedMessages,
   };
-  settings.promptLlmMessagePresets.presets.push(normalizePresetMessages(preset));
-  settings.promptLlmMessagePresets.activePresetId = newId;
+  presetCollection.value.presets.push(normalizePresetMessages(preset));
+  presetCollection.value.activePresetId = newId;
   toastr.success(`已克隆到新预设 "${trimmed}"`);
 }
 
@@ -405,12 +426,11 @@ async function renamePreset(): Promise<void> {
  * @param id 预设 ID
  */
 function deletePreset(id: string): void {
-  const index = settings.promptLlmMessagePresets.presets.findIndex(p => p.id === id);
-  if (index === -1) return;
-  settings.promptLlmMessagePresets.presets.splice(index, 1);
-  if (settings.promptLlmMessagePresets.activePresetId === id) {
-    settings.promptLlmMessagePresets.activePresetId = settings.promptLlmMessagePresets.presets[0].id;
-  }
+  const collection = presetCollection.value;
+  const index = collection.presets.findIndex(preset => preset.id === id);
+  if (index === -1 || collection.presets.length < 2) return;
+  collection.presets.splice(index, 1);
+  if (collection.activePresetId === id) collection.activePresetId = collection.presets[0].id;
   toastr.success('预设已删除');
 }
 
@@ -420,14 +440,14 @@ function deletePreset(id: string): void {
  */
 function importDefaults(ids: string[]): void {
   const incoming = ids
-    .map(id => defaultPromptLlmPresetSettings.presets.find(preset => preset.id === id))
+    .map(id => builtInPresets.value.find(preset => preset.id === id))
     .filter(preset => preset !== undefined);
   if (!incoming.length) return;
 
-  const merged = mergeById(settings.promptLlmMessagePresets.presets, incoming);
-  settings.promptLlmMessagePresets.presets = merged;
-  if (!merged.some(preset => preset.id === settings.promptLlmMessagePresets.activePresetId)) {
-    settings.promptLlmMessagePresets.activePresetId = merged[0].id;
+  const merged = mergeById(presetCollection.value.presets, incoming);
+  presetCollection.value.presets = merged;
+  if (!merged.some(preset => preset.id === presetCollection.value.activePresetId)) {
+    presetCollection.value.activePresetId = merged[0].id;
   }
   toastr.success(`已导入 ${incoming.length} 个默认预设`);
 }
@@ -437,7 +457,7 @@ function importDefaults(ids: string[]): void {
  */
 function exportPresetPackage(): void {
   try {
-    downloadActivePromptLlmPresetPackage(settings, manifest.version);
+    downloadActivePromptLlmPresetPackage(settings, manifest.version, presetSection.value);
     toastr.success('已导出当前 LLM 预设');
   } catch (error) {
     reportPresetToolbarError('导出 LLM 预设失败', error);
@@ -450,7 +470,7 @@ function exportPresetPackage(): void {
  */
 async function importPresetPackage(file: File): Promise<void> {
   try {
-    const result = await importPresetPackageFile(file, 'promptLlmMessagePresets', settings);
+    const result = await importPresetPackageFile(file, presetSection.value, settings);
     applyImportedSettings(result.settings);
     toastr.success(`LLM 预设导入完成：成功 ${result.imported} 项`);
   } catch (error) {

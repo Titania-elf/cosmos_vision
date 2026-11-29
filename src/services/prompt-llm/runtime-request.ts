@@ -265,6 +265,8 @@ export interface PromptLlmAccountsRequestContext {
   signal?: AbortSignal;
   /** 请求监视钩子 */
   inspector?: PromptLlmInspectorHooks;
+  /** 仍按配置路由选首个账号，但禁用失败后的额外调用。 */
+  singleAttempt?: boolean;
   /** 单次账号尝试失败回调（故障转移切换下一个账号前调用） */
   onAttemptFailed?: (error: unknown) => void;
 }
@@ -292,7 +294,8 @@ export async function requestPromptLlmWithAccounts(
   context: PromptLlmAccountsRequestContext,
   buildRequest: (account?: PromptLlmAccount) => Promise<TavernHelperGenerateRawConfig>,
 ): Promise<PromptLlmRawRequestResult> {
-  const accounts = getPromptLlmRequestAccounts(settings);
+  const candidates = getPromptLlmRequestAccounts(settings);
+  const accounts = context.singleAttempt ? candidates.slice(0, 1) : candidates;
   if (!accounts.length) {
     throw new Error('没有可用的 LLM 账号，请先启用至少一组填写完整接口信息的账号');
   }
@@ -318,7 +321,7 @@ export async function requestPromptLlmWithAccounts(
       }
     }
   }
-  const finalError = new Error(`已尝试多组账号但均失败: ${errors.join('； ')}`);
+  const finalError = new Error(context.singleAttempt ? errors[0] : `已尝试多组账号但均失败: ${errors.join('； ')}`);
   context.inspector?.onFailed?.(finalError);
   throw finalError;
 }

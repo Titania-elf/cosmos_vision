@@ -4,6 +4,7 @@ import defaultPromptLlmPresetSettings, {
   DEFAULT_PROMPT_LLM_HISTORY_MESSAGE_ID,
   DEFAULT_PROMPT_LLM_PARTICIPANT_MESSAGE_ID,
 } from '@/constants/default-prompt-llm-preset';
+import { DEFAULT_COMIC_PROMPT_PRESETS, DEFAULT_COMIC_SETTINGS } from '@/constants/comic';
 import {
   COMFYUI_DEFAULT_TIMEOUT,
   createComfyUILoraPresetSettings,
@@ -200,6 +201,8 @@ export const DEFAULT_SETTINGS: CosmosVisionSettings = {
     characterPositionYExtractPattern: DEFAULT_CHARACTER_POSITION_Y_EXTRACT_PATTERN,
   },
   promptLlmMessagePresets: defaultPromptLlmPresetSettings,
+  comic: DEFAULT_COMIC_SETTINGS,
+  comicPromptLlmMessagePresets: DEFAULT_COMIC_PROMPT_PRESETS,
   promptProfiles: {
     profiles: [],
   },

@@ -201,6 +201,8 @@ function createSectionBuilders(
     novelAIVibeBundle: () => buildNovelAIVibeBundle(settings.novelai.novelAIVibePresets.presets),
     promptLlmSettings: () => _.cloneDeep(settings.promptLlm),
     promptLlmMessagePresets: () => _.cloneDeep(settings.promptLlmMessagePresets),
+    comicPromptLlmMessagePresets: () => _.cloneDeep(settings.comicPromptLlmMessagePresets),
+    comicSettings: () => ({ ...settings.comic }),
     promptProfiles: () => _.cloneDeep(settings.promptProfiles),
     randomPresetPools: () => _.cloneDeep(settings.randomPresetPools),
     inlineFavoritesBundle: () => buildInlineFavoritesBundle(),

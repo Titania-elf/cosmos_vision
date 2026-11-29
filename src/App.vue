@@ -139,6 +139,7 @@
   </Teleport>
   <!-- 短码 / 临时画廊：Teleport 到聊天内 cv-render -->
   <InlineGalleryRuntimeHost />
+  <ComicRuntimeHost />
   <!-- LLM 请求监视弹窗：由悬浮球次级菜单打开，实时查看内联生图的指令与模型响应 -->
   <LlmInspectorDrawer v-model:open="llmInspectorOpen" />
 </template>
@@ -162,6 +163,7 @@ import {
   type InlineTextInputOptions,
 } from '@/composables/useInlineImageGeneration';
 import InlineGalleryRuntimeHost from '@/panel/components/InlineGalleryRuntimeHost.vue';
+import ComicRuntimeHost from '@/panel/components/ComicRuntimeHost.vue';
 import LlmInspectorDrawer from '@/panel/components/LlmInspectorDrawer.vue';
 import { useLlmInspectorStore } from '@/store/llm-inspector';
 import { hasRunningImageGeneration } from '@/store/image-generation-activity';

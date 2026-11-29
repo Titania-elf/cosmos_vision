@@ -306,6 +306,11 @@ const promptLlmMessagePresetSettingsSchema = promptLlmMessagePresetSettingsBaseS
   'activePresetId 必须指向已有提示词消息预设',
 );
 
+const comicSettingsSchema = z.object({
+  workflowPresetId: z.string().catch('').default(''),
+  resolutionTargetKey: z.string().catch('').default(''),
+});
+
 const cosmosVisionSettingsSchema = z.object({
   enabled: z.boolean(),
   temporaryImageLimit: z.number().int().positive(),
@@ -316,6 +321,10 @@ const cosmosVisionSettingsSchema = z.object({
   comfyui: comfyUISettingsSchema,
   promptLlm: promptLlmSettingsSchema,
   promptLlmMessagePresets: promptLlmMessagePresetSettingsSchema,
+  comic: comicSettingsSchema.default(() => ({ ...DEFAULT_SETTINGS.comic })),
+  comicPromptLlmMessagePresets: promptLlmMessagePresetSettingsSchema.default(() =>
+    _.cloneDeep(DEFAULT_SETTINGS.comicPromptLlmMessagePresets),
+  ),
   promptProfiles: promptProfilesSettingsSchema,
   npcLibrary: npcLibrarySettingsSchema,
   randomPresetPools: randomPresetPoolSettingsSchema,
@@ -333,6 +342,7 @@ function parseSettings(value: unknown): CosmosVisionSettings {
     return {
       ...result.data,
       promptLlmMessagePresets: normalizePromptLlmMessagePresets(result.data.promptLlmMessagePresets),
+      comicPromptLlmMessagePresets: normalizePromptLlmMessagePresets(result.data.comicPromptLlmMessagePresets),
     };
   }
   console.warn('[CosmosVision] 设置数据异常，已局部回退默认值', result.error);
@@ -467,6 +477,11 @@ function recoverSettings(value: unknown): CosmosVisionSettings {
     comfyui: parseField(comfyUISettingsSchema, record.comfyui, DEFAULT_SETTINGS.comfyui),
     promptLlm: recoverPromptLlmSettings(record.promptLlm),
     promptLlmMessagePresets: recoverPromptLlmMessagePresets(record.promptLlmMessagePresets),
+    comic: parseField(comicSettingsSchema, record.comic, DEFAULT_SETTINGS.comic),
+    comicPromptLlmMessagePresets: recoverPromptLlmMessagePresets(
+      record.comicPromptLlmMessagePresets,
+      DEFAULT_SETTINGS.comicPromptLlmMessagePresets,
+    ),
     promptProfiles: recoverPromptProfilesSettings(record.promptProfiles),
     npcLibrary: recoverNpcLibrarySettings(record.npcLibrary),
     randomPresetPools: recoverRandomPresetPoolsSettings(record.randomPresetPools),
@@ -620,12 +635,14 @@ function recoverNovelAIAccount(value: unknown, index: number): NovelAIAccount {
 /**
  * 从异常配置中恢复提示词消息预设
  * @param value 原始预设集合
+ * @param fallback 与当前用途对应的内置预设集合
  * @returns 可安全使用的预设集合
  */
-function recoverPromptLlmMessagePresets(value: unknown): PromptLlmMessagePresetSettings {
-  return normalizePromptLlmMessagePresets(
-    recoverPresetSettings(promptLlmMessagePresetSettingsBaseSchema, value, DEFAULT_SETTINGS.promptLlmMessagePresets),
-  );
+function recoverPromptLlmMessagePresets(
+  value: unknown,
+  fallback: PromptLlmMessagePresetSettings = DEFAULT_SETTINGS.promptLlmMessagePresets,
+): PromptLlmMessagePresetSettings {
+  return normalizePromptLlmMessagePresets(recoverPresetSettings(promptLlmMessagePresetSettingsBaseSchema, value, fallback));
 }
 
 /**
