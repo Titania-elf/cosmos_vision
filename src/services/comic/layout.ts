@@ -21,13 +21,18 @@ const comicPlanSchema = z.object({
   pages: z.array(z.object({ panels: z.array(panelSchema).min(1).max(4) })).min(1).max(MAX_COMIC_PAGES),
 });
 
-type ComicPlan = z.infer<typeof comicPlanSchema>;
+export type ComicPlan = z.infer<typeof comicPlanSchema>;
 type Panel = z.infer<typeof panelSchema>;
 type Box = [left: number, top: number, right: number, bottom: number];
-export interface ComicCanvas {
+interface ComicCanvas {
   width: number;
   height: number;
 }
+
+export type ComicPromptLayout =
+  | { layoutMode: 'native' }
+  | { layoutMode: 'absolute'; canvas: ComicCanvas }
+  | { layoutMode: 'caption' };
 
 interface MossLayoutItem {
   label: 'object' | 'text';
@@ -50,9 +55,8 @@ const PANEL_POSITIONS: Record<number, string[]> = {
 };
 
 /** 独立于选段的 TAG 提取规则，每轮一次性计划准确的页数。 */
-export function buildComicOutputContract(pageCount: number, canvas?: ComicCanvas): string {
-  const canvasDescription = canvas ? `画布 ${canvas.width}×${canvas.height}` : '画布尺寸由 MOSS 工作流提供';
-  return `只返回一份合法 JSON，可用 <output> 包裹。pages 按阅读顺序排列，必须恰好有 ${pageCount} 项。${canvasDescription}，每一项将独立生成一张图片。
+export function buildComicOutputContract(pageCount: number): string {
+  return `只返回一份合法 JSON，可用 <output> 包裹。pages 按阅读顺序排列，必须恰好有 ${pageCount} 项，每一项将独立生成一张图片。画布尺寸由生图工作流决定，不要输出尺寸或坐标。
 基于本楼完整正文规划全部页。每一页都要承接上一页的剧情和人物状态，不使用「同上」代替画面细节。继承的条目用于补充人物、背景和风格；若含与漫画冲突的单图任务或 Tag 输出约定，以本条的漫画任务和 JSON 结构为准。
 结构示例（仅说明字段，不能借用示例剧情、文字或页数）：
 {"style":"Warm watercolor comic, fine ink outlines","characters":[{"id":"rider","appearance":"Short black hair, round glasses"}],"pages":[{"panels":[{"scene":"At dusk, the rider stands beside a bicycle and looks back.","cast":[{"id":"rider","state":"Yellow raincoat, holding a blue umbrella"}],"lettering":[{"kind":"speech","speaker":"rider","text":"等等！"}]}]}]}
@@ -60,8 +64,8 @@ export function buildComicOutputContract(pageCount: number, canvas?: ComicCanvas
 lettering 按格内阅读顺序列出最多两条必要的短原文。无字时为 []。台词使用 kind:"speech" 和当前格出场者的 speaker；旁白用 kind:"caption"，不填 speaker。不要在 scene 中复述要画的文字。只写分镜，不输出坐标、思考过程或其他字段。`;
 }
 
-/** 全部页通过校验并编译完成后，调用方才允许排队。 */
-export function compileComicPrompts(rawText: string, story: string, pageCount: number, canvas?: ComicCanvas): string[] {
+/** 校验 LLM 的全部分镜，不依赖工作流或画布尺寸。 */
+export function parseComicPlan(rawText: string, story: string, pageCount: number): ComicPlan {
   if (!isComicPageCount(pageCount)) throw new Error(`漫画张数必须为 1–${MAX_COMIC_PAGES} 的整数`);
   const plan = readComicPlan(rawText);
   if (plan.pages.length !== pageCount) {
@@ -70,10 +74,33 @@ export function compileComicPrompts(rawText: string, story: string, pageCount: n
   const characters = new Map(plan.characters.map(character => [character.id, character.appearance]));
   if (characters.size !== plan.characters.length) throw new Error('漫画规划包含重复的人物标识，请重新生成');
   const source = removeWhitespace(story);
-  return plan.pages.map((page, index) => {
+  plan.pages.forEach((page, index) => {
     for (const panel of page.panels) validatePanel(panel, characters, source, index + 1);
-    return compileMossPage(page.panels, plan.style, characters, canvas);
   });
+  return plan;
+}
+
+/** 分镜已经就绪，按实际工作流支持的输入格式编译每一页。 */
+export function compileComicPrompts(plan: ComicPlan, layout: ComicPromptLayout): string[] {
+  const characters = new Map(plan.characters.map(character => [character.id, character.appearance]));
+  const canvas = layout.layoutMode === 'absolute' ? layout.canvas : undefined;
+  return plan.pages.map(({ panels }) => layout.layoutMode === 'caption'
+    ? compileMossCaption(panels, plan.style, characters)
+    : compileMossPage(panels, plan.style, characters, canvas),
+  );
+}
+
+/** 画布未知时仍可使用 MOSS 的自然语言输入，不猜测像素位置。 */
+function compileMossCaption(panels: readonly Panel[], style: string, characters: ReadonlyMap<string, string>): string {
+  const positions = PANEL_POSITIONS[panels.length];
+  const scenes = panels.map((panel, index) => {
+    const lettering = panel.lettering.map(entry => entry.kind === 'speech'
+      ? `A clearly legible speech bubble pointing toward ${entry.speaker} (${characters.get(entry.speaker)}) reads exactly ${JSON.stringify(entry.text)}.`
+      : `A clearly legible rectangular narration box reads exactly ${JSON.stringify(entry.text)}.`,
+    );
+    return [`${positions[index]}: ${describePanelScene(panel, characters)}`, ...lettering].join(' ');
+  });
+  return [describeComicPage(style, panels.length), ...scenes].join('\n\n');
 }
 
 function readComicPlan(rawText: string): ComicPlan {
@@ -114,6 +141,15 @@ function validatePanel(panel: Panel, characters: ReadonlyMap<string, string>, so
   }
 }
 
+function describeComicPage(style: string, panelCount: number): string {
+  return `${style}\nOne complete comic page, exactly ${panelCount} framed panel(s): ${PANEL_POSITIONS[panelCount].join(', ')}. Read left to right, then top to bottom. Clean white gutters and no lettering outside the specified balloons or narration boxes.`;
+}
+
+function describePanelScene(panel: Panel, characters: ReadonlyMap<string, string>): string {
+  const cast = panel.cast.map(({ id, state }) => `${id}: ${characters.get(id)}; ${state}`).join('. ');
+  return `${panel.scene}${cast ? ` Visible characters: ${cast}.` : ''}`;
+}
+
 function compileMossPage(
   panels: readonly Panel[],
   style: string,
@@ -128,10 +164,9 @@ function compileMossPage(
   panels.forEach((panel, index) => {
     const box = getPanelBox(grid[index], layoutSpace);
     const position = positions[index];
-    const cast = panel.cast.map(({ id, state }) => `${id}: ${characters.get(id)}; ${state}`).join('. ');
     items.push({
       label: 'object',
-      caption: `${position} with its own clean frame. ${panel.scene}${cast ? ` Visible characters: ${cast}.` : ''}`,
+      caption: `${position} with its own clean frame. ${describePanelScene(panel, characters)}`,
       bbox: toMossBox(box, canvas),
     });
     panel.lettering.forEach((entry, textIndex) => {
@@ -149,7 +184,7 @@ function compileMossPage(
     summary: {
       meta: ['comic'],
       canvas: panels.length === 1 ? 'single' : 'multi_panel',
-      caption: `${style}\nOne complete comic page, exactly ${panels.length} framed panel(s): ${positions.join(', ')}. Read left to right, then top to bottom. Clean white gutters and no lettering outside the specified balloons or narration boxes.`,
+      caption: describeComicPage(style, panels.length),
     },
     items,
     bbox_coord_space: canvas ? 'abs_centralized' : MOSS_NATIVE_LAYOUT_COORD_SPACE,

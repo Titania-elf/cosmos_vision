@@ -3,7 +3,8 @@ import { onUnmounted, shallowReactive } from 'vue';
 
 import { isComicPageCount, MAX_COMIC_PAGES } from '@/constants/comic';
 import type { CosmosVisionSettings } from '@/constants/novelai';
-import { planComicPages } from '@/services/comic/planning';
+import { compileComicPrompts, type ComicPlan } from '@/services/comic/layout';
+import { requestComicPlan } from '@/services/comic/planning';
 import { comicReplyKey, isComicReplyAvailable, type ComicReply } from '@/services/comic/reply';
 import { saveComicBatch, uploadComicPage, type ComicBatchRecord } from '@/services/comic/storage';
 import { generateComicPage, resolveComicWorkflow, type ComicWorkflow } from '@/services/comic/workflow';
@@ -11,8 +12,9 @@ import { generateComicPage, resolveComicWorkflow, type ComicWorkflow } from '@/s
 interface ComicJob {
   reply: ComicReply;
   batch: ComicBatchRecord;
-  workflow: ComicWorkflow;
-  prompts: string[];
+  plan?: ComicPlan;
+  /** 开始出图时才解析；一旦准备好，后续各页继续使用同一快照。 */
+  rendering?: { workflow: ComicWorkflow; prompts: string[] };
   phase: 'planning' | 'rendering' | 'failed';
   error: string;
   /** 保存失败时保留已经出好的这一页，继续时不重复生图。 */
@@ -40,41 +42,46 @@ export function useComicGeneration(settings: CosmosVisionSettings, onBatchSaved:
     assertReplyAvailable(reply);
     const key = comicReplyKey(reply);
     if (isComicJobBusy(jobs.get(key))) throw new Error('这一楼的漫画还在生成，请稍候');
-    const workflow = resolveComicWorkflow(settings);
     const job = shallowReactive<ComicJob>({
       reply,
-      workflow,
       batch: { id: uuidv4(), mesId: reply.mesId, swipeId: reply.swipeId, fingerprint: reply.fingerprint, pageCount, imagePaths: [] },
-      prompts: [],
       phase: 'planning',
       error: '',
     });
     jobs.set(key, job);
+    let plan: ComicPlan;
     try {
-      job.prompts = await planComicPages(settings, workflow, { story, messageIndex: reply.mesId, pageCount },
+      plan = await requestComicPlan(settings, { story, messageIndex: reply.mesId, pageCount },
         () => assertReplyAvailable(reply));
     } catch (error) {
       setFailure(job, error);
       return;
     }
-    await runPages(key, job);
+    job.plan = plan;
+    await runPages(key, job, plan);
   }
 
   async function resume(reply: ComicReply): Promise<void> {
     const key = comicReplyKey(reply);
     const job = jobs.get(key);
-    if (job?.phase !== 'failed' || job.prompts.length !== job.batch.pageCount) return;
-    await runPages(key, job);
+    if (job?.phase !== 'failed' || !job.plan) return;
+    await runPages(key, job, job.plan);
   }
 
-  async function runPages(key: string, job: ComicJob): Promise<void> {
+  async function runPages(key: string, job: ComicJob, plan: ComicPlan): Promise<void> {
     job.phase = 'rendering';
     job.error = '';
     try {
+      assertReplyAvailable(job.reply);
+      if (!job.rendering) {
+        const workflow = resolveComicWorkflow(settings);
+        job.rendering = { workflow, prompts: compileComicPrompts(plan, workflow) };
+      }
+      const { workflow, prompts } = job.rendering;
       while (job.batch.imagePaths.length < job.batch.pageCount) {
         assertReplyAvailable(job.reply);
         const index = job.batch.imagePaths.length;
-        job.pendingImage ??= await generateComicPage(job.workflow, job.prompts[index]);
+        job.pendingImage ??= await generateComicPage(workflow, prompts[index]);
         assertReplyAvailable(job.reply);
         const path = await uploadComicPage(job.batch.id, index + 1, job.pendingImage);
         assertReplyAvailable(job.reply);

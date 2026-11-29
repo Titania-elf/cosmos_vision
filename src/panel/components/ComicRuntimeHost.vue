@@ -15,7 +15,7 @@
         <div v-if="floor.job" class="cv-comic-status">
           <p role="status">{{ describeJob(floor.job) }}</p>
           <button
-            v-if="floor.job.phase === 'failed' && floor.job.prompts.length"
+            v-if="floor.job.phase === 'failed' && floor.job.plan"
             type="button"
             class="menu_button cv-comic-action"
             @click="resume(floor.reply)"
@@ -83,7 +83,6 @@ import {
   type ComicReply,
 } from '@/services/comic/reply';
 import { readSavedComicBatches } from '@/services/comic/storage';
-import { resolveComicWorkflow } from '@/services/comic/workflow';
 import { getCurrentChatScope } from '@/services/sillytavern/chats';
 import { useSettingsStore } from '@/store/settings';
 
@@ -132,7 +131,8 @@ function describeJob(job: ComicJobView): string {
   if (job.phase === 'planning') return `正在规划 ${job.batch.pageCount} 页漫画…`;
   const page = job.batch.imagePaths.length + 1;
   if (job.phase === 'rendering') return `正在生成第 ${page} / ${job.batch.pageCount} 页…`;
-  return job.prompts.length ? `第 ${page} 页未完成：${job.error}` : `漫画规划失败：${job.error}`;
+  if (!job.plan) return `漫画规划失败：${job.error}`;
+  return job.rendering ? `第 ${page} 页未完成：${job.error}` : `漫画已规划，暂不能生图：${job.error}`;
 }
 
 function refreshFloors(): void {
@@ -176,7 +176,6 @@ function assertCurrentFloor(floor: ComicFloorMount): void {
 function openComicDialog(floor: ComicFloorMount): void {
   try {
     assertCurrentFloor(floor);
-    resolveComicWorkflow(settings);
     pageCount.value = MIN_COMIC_PAGES;
     dialogFloor.value = floor;
   } catch (error) {

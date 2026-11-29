@@ -8,9 +8,9 @@ import {
 } from '@/services/prompt-llm/runtime-request';
 import { getTavernHelper } from '@/services/tavern-helper/availability';
 import { buildCustomApi, buildGenerateRawMessagesRequest } from '@/services/tavern-helper/prompt-llm';
-import { buildComicOutputContract, compileComicPrompts } from './layout';
+import { buildComicOutputContract, parseComicPlan, type ComicPlan } from './layout';
 import { composeComicPromptPresets } from './preset';
-import type { ComicWorkflow } from './workflow';
+import { findComicWorkflowPreset } from './workflow';
 
 export interface ComicStorySource {
   story: string;
@@ -19,12 +19,11 @@ export interface ComicStorySource {
 }
 
 /** 每批正好一次提示词规划，不随页数或故障转移增加请求。 */
-export async function planComicPages(
+export async function requestComicPlan(
   settings: CosmosVisionSettings,
-  workflow: ComicWorkflow,
   { story, messageIndex, pageCount }: ComicStorySource,
   ensureSourceStillAvailable: () => void,
-): Promise<string[]> {
+): Promise<ComicPlan> {
   if (!isComicPageCount(pageCount)) throw new Error(`漫画张数必须为 1–${MAX_COMIC_PAGES} 的整数`);
   if (!story.trim()) throw new Error('没有可用于画漫画的楼层正文');
   const helper = getTavernHelper({ silent: false });
@@ -39,7 +38,16 @@ export async function planComicPages(
     specialRequest: '',
     messageIndex,
   }, promptProfiles, { historyFloorCount: 0, autoCharacterInfo, ignoreUserMessagesInHistory, useNpcLibrary });
-  const triggerContext = buildPromptLlmTriggerContext({ imageSource: 'comfyui', novelai, comfyui: workflow.comfyui });
+  // 工作流只为模型触发条件提供可选信息；找不到或无法解析不阻止分镜请求。
+  const workflowPreset = findComicWorkflowPreset(settings);
+  const triggerContext = workflowPreset ? buildPromptLlmTriggerContext({
+    imageSource: 'comfyui',
+    novelai,
+    comfyui: {
+      ...settings.comfyui,
+      workflowPresets: { activePresetId: workflowPreset.id, presets: [workflowPreset] },
+    },
+  }) : { historyContent: '', imageSource: 'comfyui' as const, modelIds: [] };
   const messages = await buildPromptLlmOrderedPrompts(presets, {
     ...context,
     historyContent: story,
@@ -47,8 +55,7 @@ export async function planComicPages(
     comicStoryContent: story,
     comicPageCountContent: String(pageCount),
   }, triggerContext);
-  const canvas = workflow.layoutMode === 'absolute' ? workflow.canvas : undefined;
-  messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount, canvas) });
+  messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount) });
   if (!messages.some(message => message.role === 'user' && message.content.includes(story))) {
     messages.push({ role: 'user', content: `画成 ${pageCount} 页的本楼剧情素材：\n\n${story}` });
   }
@@ -56,5 +63,5 @@ export async function planComicPages(
   const result = await requestPromptLlmWithAccounts(helper, promptLlm, { singleAttempt: true }, async account =>
     buildGenerateRawMessagesRequest(messages, buildCustomApi(account), undefined, account?.shouldStream),
   );
-  return compileComicPrompts(result.rawText, story, pageCount, canvas);
+  return parseComicPlan(result.rawText, story, pageCount);
 }

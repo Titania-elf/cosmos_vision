@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isComicPageCount } from '@/constants/comic';
-import { compileComicPrompts } from '@/services/comic/layout';
+import { compileComicPrompts, parseComicPlan } from '@/services/comic/layout';
 import { MOSS_NATIVE_LAYOUT_COORD_SPACE } from '@/services/comfyui/moss-layout';
 
 const canvas = { width: 1024, height: 1536 };
@@ -29,11 +29,11 @@ describe('漫画规划和 MOSS Layout', () => {
 
   it('允许 1 到 5 页，但返回页数必须与请求相同', () => {
     expect([1, 2, 3, 4, 5].every(isComicPageCount)).toBe(true);
-    expect(() => compileComicPrompts(wrappedPlan(), story, 1, canvas)).toThrow('实际返回 2 页');
+    expect(() => parseComicPlan(wrappedPlan(), story, 1)).toThrow('实际返回 2 页');
   });
 
   it('逐页编译出可独立发送的 JSON，保留原文和同一角色外观', () => {
-    const prompts = compileComicPrompts(wrappedPlan(), story, 2, canvas);
+    const prompts = compileComicPrompts(parseComicPlan(wrappedPlan(), story, 2), { layoutMode: 'absolute', canvas });
     const [single, multi] = prompts.map(prompt => JSON.parse(prompt));
     expect(single).toMatchObject({
       summary: { canvas: 'single' }, bbox_format: 'yxyx', bbox_coord_space: 'abs_centralized',
@@ -47,16 +47,25 @@ describe('漫画规划和 MOSS Layout', () => {
   });
 
   it('原生布局无需知道实际像素尺寸，先编译出画布相对坐标', () => {
-    const [first] = compileComicPrompts(wrappedPlan(), story, 2);
+    const [first] = compileComicPrompts(parseComicPlan(wrappedPlan(), story, 2), { layoutMode: 'native' });
     const page = JSON.parse(first);
     expect(page.bbox_coord_space).toBe(MOSS_NATIVE_LAYOUT_COORD_SPACE);
     expect(page.items[0].bbox).toEqual([12, 12, 988, 988]);
     expect(page.items[1].text).toBe('别急，\n等我！');
   });
 
+  it('没有可用画布时，仍能编译保留分格、人物和原文的自然语言提示词', () => {
+    const prompts = compileComicPrompts(parseComicPlan(wrappedPlan(), story, 2), { layoutMode: 'caption' });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain('Bottom wide panel: The lamp beyond the door lights up.');
+    expect(prompts[1]).toContain('Short black hair');
+    expect(prompts[1]).toContain(JSON.stringify('别急，\n等我！'));
+    expect(prompts[1]).not.toContain('bbox_coord_space');
+  });
+
   it('任意一页不符合原文时，整批不出提示词', () => {
     const badPanel = { ...firstPanel, lettering: [{ kind: 'speech', speaker: 'lin', text: '别跑！' }] };
     const bad = { ...plan, pages: [{ panels: [firstPanel] }, { panels: [badPanel] }] };
-    expect(() => compileComicPrompts(wrappedPlan(bad), story, 2, canvas)).toThrow('第 2 页包含不在原回复中的文字');
+    expect(() => parseComicPlan(wrappedPlan(bad), story, 2)).toThrow('第 2 页包含不在原回复中的文字');
   });
 });

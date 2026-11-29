@@ -30,14 +30,14 @@
         fluid
         @update:model-value="value => settings.comic.resolutionTargetKey = value ?? ''"
       />
-      <div class="cv-field-hint">使用工作流的实际尺寸定位分格和文字，请选生成用的画布而非后处理放大节点。</div>
+      <div class="cv-field-hint">可选：选择出图用的画布，以精确定位分格和文字。不能确定尺寸时会使用自然语言提示。</div>
     </div>
-    <p v-if="bindingError" class="cv-field-hint" role="status">{{ bindingError }}</p>
+    <p v-else-if="canvasSource?.mode === 'absolute'" class="cv-field-hint">读不到画布尺寸时，使用自然语言漫画提示词继续出图。</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { describeComicWorkflowCanvas, listComicWorkflowPresets, resolveComicWorkflow } from '@/services/comic/workflow';
+import { describeComicWorkflowCanvas, listComicWorkflowPresets } from '@/services/comic/workflow';
 import { useSettingsStore } from '@/store/settings';
 
 const { settings } = useSettingsStore();
@@ -59,18 +59,9 @@ const canvasOptions = computed(() => {
     label: `#${nodeId} ${title} · ${width} × ${height}`,
   })) : [];
 });
-const activeCanvasKey = computed(() => settings.comic.resolutionTargetKey || (
-  canvasOptions.value.length === 1 ? canvasOptions.value[0].key : null
-));
-const bindingError = computed(() => {
-  if (!settings.comic.workflowPresetId) return '';
-  try {
-    resolveComicWorkflow(settings);
-    return '';
-  } catch (error) {
-    return error instanceof Error ? error.message : '无法读取漫画工作流配置';
-  }
-});
+const activeCanvasKey = computed(() => canvasOptions.value.find(option => option.key === settings.comic.resolutionTargetKey)?.key
+  ?? (canvasOptions.value.length === 1 ? canvasOptions.value[0].key : null),
+);
 
 function updateWorkflow(id: string | null): void {
   settings.comic.workflowPresetId = id ?? '';
