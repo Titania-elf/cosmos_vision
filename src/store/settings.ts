@@ -46,7 +46,7 @@ import {
   type PromptLlmSettings,
   type PromptProfilesSettings,
 } from '@/constants/novelai';
-import { mergeLegacyComicPromptPresets } from '@/services/comic/preset';
+import { mergeLegacyComicPromptPresets, migrateComicOutputFormatPresets } from '@/services/comic/preset';
 import { normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import {
   RANDOM_PRESET_POOL_SIDES,
@@ -291,6 +291,7 @@ const promptLlmMessageSchema = z.object({
   triggerModels: z.array(z.string()).default([]).transform(normalizePromptLlmMessageModels),
   triggerImageSources: z.array(z.string()).default([]).transform(normalizePromptLlmMessageImageSources),
   triggerComicMode: z.boolean().optional().catch(undefined),
+  comicOutputFormat: z.literal(true).optional().catch(undefined),
   reference: promptWorldbookSourceReferenceSchema.catch({}).optional(),
 });
 
@@ -314,6 +315,7 @@ const comicSettingsSchema = z.object({
   enabled: z.boolean().catch(false).default(false),
   workflowPresetId: z.string().catch('').default(''),
   resolutionTargetKey: z.string().catch('').default(''),
+  outputFormatMigrated: z.literal(true).optional().catch(undefined),
 });
 
 const cosmosVisionSettingsSchema = z.object({
@@ -361,7 +363,17 @@ function normalizeSettings(value: unknown): PlainRecord {
   normalizeLegacyNovelAIGuidance(record);
   normalizeLegacyPromptLlmConnection(record);
   normalizeLegacyComicPresets(record);
+  normalizeComicOutputFormat(record);
   return defaultsDeepArrayAtomic(record);
+}
+
+/** 共享预设的条目数组不会合并默认值；给已有配置一次性补入新格式条目。 */
+function normalizeComicOutputFormat(record: PlainRecord): void {
+  const comic = toPlainRecord(record.comic);
+  if (comic.outputFormatMigrated === true) return;
+  const presets = promptLlmMessagePresetSettingsBaseSchema.safeParse(record.promptLlmMessagePresets);
+  if (presets.success) record.promptLlmMessagePresets = migrateComicOutputFormatPresets(presets.data);
+  record.comic = { ...comic, outputFormatMigrated: true };
 }
 
 /** 旧配置没有模式开关；首次读取时合并预设，不在日后重新注入用户已删的条目。 */

@@ -29,9 +29,16 @@ export interface ComicSettings {
   workflowPresetId: string;
   /** 有多个尺寸写入点时，可显式选中基础画布。 */
   resolutionTargetKey: string;
+  /** 防止在升级后再次追加已经删除的漫画输出格式条目。 */
+  outputFormatMigrated?: true;
 }
 
-export const DEFAULT_COMIC_SETTINGS: ComicSettings = { enabled: false, workflowPresetId: '', resolutionTargetKey: '' };
+export const DEFAULT_COMIC_SETTINGS: ComicSettings = {
+  enabled: false,
+  workflowPresetId: '',
+  resolutionTargetKey: '',
+  outputFormatMigrated: true,
+};
 
 export function isComicPageCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= MIN_COMIC_PAGES && value <= MAX_COMIC_PAGES;

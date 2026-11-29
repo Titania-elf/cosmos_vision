@@ -309,6 +309,8 @@ export interface PromptLlmMessage {
   triggerImageSources?: PromptLlmMessageTriggerImageSource[];
   /** true 匹配漫画请求，false 匹配非漫画请求；缺省时不限制。 */
   triggerComicMode?: boolean;
+  /** 标记可编辑的漫画输出格式，克隆后也可替代内置兜底。 */
+  comicOutputFormat?: true;
   /** 外部来源引用,仅来源型条目使用 */
   reference?: PromptWorldbookSourceReference;
 }

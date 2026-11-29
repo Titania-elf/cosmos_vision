@@ -13,7 +13,6 @@ const firstPanel = {
 };
 const lamp = { scene: 'The lamp beyond the door lights up.', cast: [], lettering: [] };
 const plan = {
-  style: 'Fine ink with muted watercolors',
   characters: [{ id: 'lin', appearance: 'Short black hair' }],
   pages: [{ panels: [firstPanel] }, { panels: [firstPanel, lamp] }],
 };
@@ -61,6 +60,15 @@ describe('漫画规划和 MOSS Layout', () => {
     expect(prompts[1]).toContain('Short black hair');
     expect(prompts[1]).toContain(JSON.stringify('别急，\n等我！'));
     expect(prompts[1]).not.toContain('bbox_coord_space');
+  });
+
+  it('忽略旧回复里的 style，排版说明不再拼入画风', () => {
+    const parsed = parseComicPlan(wrappedPlan({ ...plan, style: 'Legacy style marker' }), story, 2);
+    expect(parsed).not.toHaveProperty('style');
+    const [first] = compileComicPrompts(parsed, { layoutMode: 'native' });
+    const [caption] = compileComicPrompts(parsed, { layoutMode: 'caption' });
+    expect(JSON.parse(first).summary.caption).toMatch(/^One complete comic page/);
+    expect(caption).not.toContain('Legacy style marker');
   });
 
   it('任意一页不符合原文时，整批不出提示词', () => {

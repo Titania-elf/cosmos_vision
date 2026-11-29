@@ -1,4 +1,5 @@
 import { isComicPageCount, MAX_COMIC_PAGES } from '@/constants/comic';
+import { isComicOutputFormatMessage } from '@/constants/comic-prompt';
 import type { CosmosVisionSettings } from '@/constants/novelai';
 import { buildPromptLlmRuntimeContent } from '@/services/prompt-profiles/runtime';
 import {
@@ -46,14 +47,17 @@ export async function requestComicPlan(
       workflowPresets: { activePresetId: workflowPreset.id, presets: [workflowPreset] },
     },
   }) : { historyContent: '', imageSource: 'comfyui' as const, modelIds: [] };
+  let hasOutputFormat = false;
   const messages = await buildPromptLlmOrderedPrompts(promptLlmMessagePresets, {
     ...context,
     historyContent: story,
     focusParagraphContent: story,
     comicStoryContent: story,
     comicPageCountContent: String(pageCount),
-  }, { ...triggerContext, comicMode: true });
-  messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount) });
+  }, { ...triggerContext, comicMode: true }, message => {
+    if (isComicOutputFormatMessage(message)) hasOutputFormat = true;
+  });
+  if (!hasOutputFormat) messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount) });
   if (!messages.some(message => message.role === 'user' && message.content.includes(story))) {
     messages.push({ role: 'user', content: `画成 ${pageCount} 页的本楼剧情素材：\n\n${story}` });
   }

@@ -5,6 +5,7 @@ import {
   getPromptLlmAccountDisplayName,
   type PromptLlmAccount,
   type PromptLlmContext,
+  type PromptLlmMessage,
   type PromptLlmMessagePresetSettings,
   type PromptLlmOutputFields,
   type PromptLlmSettings,
@@ -173,23 +174,26 @@ export async function buildPromptLlmRuntimeRequest(
  * @param presetSettings 消息预设集合
  * @param runtimeContent 运行时替换内容
  * @param triggerContext 显式触发上下文
+ * @param onMessageIncluded 仅通知已触发、且实际解析为非空消息的预设条目
  * @returns 可发送消息数组
  */
 export async function buildPromptLlmOrderedPrompts(
   presetSettings: PromptLlmMessagePresetSettings,
   runtimeContent: PromptLlmRuntimeContent,
   triggerContext?: PromptLlmTriggerContext,
+  onMessageIncluded?: (message: PromptLlmMessage) => void,
 ): Promise<TavernHelperRolePrompt[]> {
   const messages = getActivePromptLlmPreset(presetSettings).messages.filter(message =>
     canSendPromptLlmMessage(message, runtimeContent, triggerContext),
   );
-  const prompts = await Promise.all(
-    messages.map(async message => ({
-      role: message.role,
-      content: await resolvePromptLlmMessageContent(message, runtimeContent),
-    })),
+  const resolved = await Promise.all(
+    messages.map(async message => ({ message, content: await resolvePromptLlmMessageContent(message, runtimeContent) })),
   );
-  const filtered = prompts.filter(prompt => prompt.content.trim());
+  const filtered = resolved.flatMap(({ message, content }) => {
+    if (!content.trim()) return [];
+    onMessageIncluded?.(message);
+    return [{ role: message.role, content }];
+  });
   if (runtimeContent.outfitContent?.trim()) {
     filtered.push({ role: 'system', content: runtimeContent.outfitContent });
   }

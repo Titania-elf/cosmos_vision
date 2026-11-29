@@ -32,7 +32,6 @@ describe('漫画出图顺序', () => {
       fingerprint: 'old-story',
     };
     const plan: ComicPlan = {
-      style: 'Ink drawing',
       characters: [],
       pages: [{ panels: [{ scene: 'A lamp lit at dusk.', cast: [], lettering: [] }] }],
     };

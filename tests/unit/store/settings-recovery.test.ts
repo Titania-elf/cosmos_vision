@@ -202,19 +202,21 @@ describe('settings store recovery and state management', () => {
     expect(preset.messages).toContainEqual(expect.objectContaining({
       id: 'custom-beats', triggerMatchMode: 'all_match', triggerImageSources: ['comfyui'], triggerComicMode: true,
     }));
-    expect(preset.messages.filter(message => message.triggerComicMode)).toHaveLength(3);
+    expect(preset.messages.filter(message => message.triggerComicMode)).toHaveLength(4);
 
-    preset.messages = preset.messages.filter(message => message.id !== 'custom-beats');
+    preset.messages = preset.messages.filter(message => message.id !== 'custom-beats' && !message.comicOutputFormat);
     store.applySettings();
     setActivePinia(createPinia());
     const reloaded = useSettingsStore().settings;
-    expect(reloaded.promptLlmMessagePresets.presets[0].messages.map(message => message.id)).not.toContain('custom-beats');
+    const messages = reloaded.promptLlmMessagePresets.presets[0].messages;
+    expect(messages.map(message => message.id)).not.toContain('custom-beats');
+    expect(messages.some(message => message.comicOutputFormat)).toBe(false);
     expect(reloaded.comicPromptLlmMessagePresets?.presets[0].messages[0].content).toBe('自定义分镜条目');
   });
 
   it('does not revive deleted default LLM messages on reload', () => {
     extensionSettings.cosmos_vision = {
-      comic: { enabled: false },
+      comic: { enabled: false, outputFormatMigrated: true },
       promptLlmMessagePresets: {
         activePresetId: DEFAULT_PROMPT_LLM_PRESET_ID,
         presets: [
