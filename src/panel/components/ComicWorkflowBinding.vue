@@ -9,13 +9,13 @@
         :options="workflows"
         option-label="name"
         option-value="id"
-        placeholder="选择已导入的 MOSS 工作流"
+        placeholder="选择内置或自定义的 MOSS 工作流"
         :show-clear="Boolean(settings.comic.workflowPresetId)"
-        empty-message="请先在 ComfyUI 工作流管理中导入"
+        empty-message="请在 ComfyUI 工作流管理中导入 MOSS 工作流"
         fluid
         @update:model-value="updateWorkflow"
       />
-      <div class="cv-field-hint">先在 ComfyUI 工作流管理中自行导入并指定正面提示词、图片结果节点。这里的选择不影响选段生图。</div>
+      <div class="cv-field-hint">内置 MOSS 单采可在 ComfyUI 工作流管理的「导入默认工作流」中添加，也可导入自己的工作流。这里的选择不影响选段生图。</div>
     </div>
     <div v-if="canvasOptions.length" class="cv-field">
       <label for="cv-comic-workflow-canvas">生成画布</label>

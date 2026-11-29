@@ -7,6 +7,7 @@ import {
 import type { CosmosVisionSettings } from '@/constants/novelai';
 import { generateComfyUIImageFromPrompts } from '@/services/comfyui/api';
 import { readPromptBindings, validateImageBindings, validateImageOutput, validatePromptBindings } from '@/services/comfyui/meta';
+import { readMossWorkflowPromptRoute } from '@/services/comfyui/moss-layout';
 import { normalizeComfyUIUrl, parseComfyUIWorkflow } from '@/services/comfyui/parse';
 import { listResolutionTargets, type ResolutionTarget } from '@/services/comfyui/resolution-combos';
 import type { ComicCanvas } from './layout';
@@ -14,9 +15,11 @@ import type { ComicCanvas } from './layout';
 export interface ComicWorkflow {
   comfyui: ComfyUISettings;
   canvas: ComicCanvas;
+  /** 这张图的 LoRA 注入、触发词和 Layout 均由工作流节点处理。 */
+  hasMossPromptRoute: boolean;
 }
 
-/** 漫画没有内置工作流，也不允许绑定失败时回退到普通工作流。 */
+/** 只允许显式选择 MOSS 工作流，不在绑定失败时回退到普通工作流。 */
 export function listComicWorkflowPresets(settings: ComfyUISettings): ComfyUIWorkflowPreset[] {
   return settings.workflowPresets.presets.filter(preset =>
     preset.id !== DEFAULT_COMFYUI_WORKFLOW_PRESET_ID && preset.id !== DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA,
@@ -32,7 +35,7 @@ export function listComicCanvasTargets(workflowJson: string): ResolutionTarget[]
 /** 校验静态配置、冻结本轮工作流；不在排队期间读取面板活跃工作流。 */
 export function resolveComicWorkflow(settings: Pick<CosmosVisionSettings, 'comic' | 'comfyui'>): ComicWorkflow {
   const preset = listComicWorkflowPresets(settings.comfyui).find(item => item.id === settings.comic.workflowPresetId);
-  if (!preset) throw new Error('请先在 ComfyUI 导入 MOSS 工作流，再到「画漫画」预设页绑定它');
+  if (!preset) throw new Error('请在 ComfyUI → 工作流导入内置 MOSS 单采或自己的 MOSS 工作流，再到「画漫画」绑定');
   normalizeComfyUIUrl(settings.comfyui.url);
   const workflow = parseComfyUIWorkflow(preset.workflowJson);
   if (!readPromptBindings(workflow).some(binding => binding.binding === 'positive')) {
@@ -54,13 +57,17 @@ export function resolveComicWorkflow(settings: Pick<CosmosVisionSettings, 'comic
   }
   const comfyui = _.cloneDeep(settings.comfyui);
   comfyui.workflowPresets = { activePresetId: preset.id, presets: [_.cloneDeep(preset)] };
-  return { comfyui, canvas: { width: target.width, height: target.height } };
+  return {
+    comfyui,
+    canvas: { width: target.width, height: target.height },
+    hasMossPromptRoute: Boolean(readMossWorkflowPromptRoute(workflow)),
+  };
 }
 
-/** 正面节点接收原样的 MOSS Layout；不注入全局 LoRA 组或任何标签前缀。 */
+/** 有原生 Layout 拼接链时启用节点绑定的 LoRA 组；自定义普通绑定仍直传 JSON。 */
 export function generateComicPage(workflow: ComicWorkflow, positivePrompt: string): Promise<Blob> {
   return generateComfyUIImageFromPrompts(workflow.comfyui, { positivePrompt, negativePrompt: '' }, {
-    loraNodes: [],
+    ...(workflow.hasMossPromptRoute ? {} : { loraNodes: [] }),
     loraTriggerWords: [],
   });
 }

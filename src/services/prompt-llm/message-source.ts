@@ -1,5 +1,6 @@
 import { uuidv4 } from '@sillytavern/scripts/utils';
 
+import { isPromptLlmMessageSharedWithComic } from '@/constants/comic';
 import {
   DEFAULT_PROMPT_LLM_MESSAGE_ENABLED,
   DEFAULT_PROMPT_LLM_MESSAGE_TITLE,
@@ -70,9 +71,11 @@ export function createPromptLlmWorldbookMessage(
  * @returns 克隆后的条目
  */
 export function clonePromptLlmMessage(message: PromptLlmMessage): PromptLlmMessage {
+  const useInComic = message.useInComic ?? (isPromptLlmMessageSharedWithComic(message) ? undefined : false);
   return withPromptLlmMessageTriggerDefaults({
     ...buildClonedPromptLlmMessage(message),
     enabled: message.enabled !== false,
+    ...(useInComic === undefined ? {} : { useInComic }),
     triggerMatchMode: message.triggerMatchMode,
     triggerKeywordGroups: message.triggerKeywordGroups,
     triggerModels: message.triggerModels,

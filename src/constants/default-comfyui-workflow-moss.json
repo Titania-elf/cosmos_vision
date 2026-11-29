@@ -1,0 +1,90 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": { "unet_name": "moss_image_sft_int8_convrot.safetensors", "weight_dtype": "default" },
+    "_meta": { "title": "MOSS-Image SFT 模型" }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": { "clip_name": "mossImage_sft_txt_int8.safetensors", "type": "moss_image", "device": "default" },
+    "_meta": { "title": "MOSS 文本编码器" }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": { "vae_name": "flux2-vae.safetensors" },
+    "_meta": { "title": "FLUX.2 VAE" }
+  },
+  "4": {
+    "class_type": "Lora Loader (LoraManager)",
+    "inputs": { "model": ["1", 0], "clip": ["2", 0], "text": "", "loras": { "__value__": [] } },
+    "_meta": { "title": "LoRA Manager 加载", "cosmosVision": { "loraBinding": { "mode": "active" } } }
+  },
+  "5": {
+    "class_type": "TriggerWord Toggle (LoraManager)",
+    "inputs": {
+      "group_mode": false,
+      "default_active": true,
+      "allow_strength_adjustment": false,
+      "trigger_words": ["4", 2]
+    },
+    "_meta": { "title": "LoRA 触发词" }
+  },
+  "6": {
+    "class_type": "StringConcatenate",
+    "inputs": { "string_a": ["5", 0], "string_b": "", "delimiter": "\n" },
+    "_meta": { "title": "拼接 LoRA 触发词与正面提示词", "cosmosVision": { "promptBindings": { "string_b": "positive" } } }
+  },
+  "7": {
+    "class_type": "PrimitiveInt",
+    "inputs": { "value": 1024 },
+    "_meta": { "title": "画布宽度" }
+  },
+  "8": {
+    "class_type": "PrimitiveInt",
+    "inputs": { "value": 1536 },
+    "_meta": { "title": "画布高度" }
+  },
+  "9": {
+    "class_type": "EmptyFlux2LatentImage",
+    "inputs": { "width": ["7", 0], "height": ["8", 0], "batch_size": 1 },
+    "_meta": { "title": "单张画布" }
+  },
+  "10": {
+    "class_type": "MOSSImageLayoutPrompt",
+    "inputs": { "prompt": ["6", 0], "element": { "__value__": [] }, "width": ["7", 0], "height": ["8", 0], "character_boxes": "" },
+    "_meta": { "title": "MOSS Layout（无分格时直通）", "cosmosVision": { "mossLayoutPrompt": true } }
+  },
+  "11": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "clip": ["4", 1], "text": ["10", 0] },
+    "_meta": { "title": "编码正面提示词" }
+  },
+  "12": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "clip": ["4", 1], "text": "" },
+    "_meta": { "title": "负面提示词", "cosmosVision": { "promptBindings": { "text": "negative" } } }
+  },
+  "13": {
+    "class_type": "SkipLayerGuidanceDiTSimple",
+    "inputs": { "model": ["4", 0], "double_layers": "", "single_layers": "22", "start_percent": 0, "end_percent": 1 },
+    "_meta": { "title": "负向分支跳层（MOSS，第 22 层）" }
+  },
+  "14": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["13", 0], "positive": ["11", 0], "negative": ["12", 0], "latent_image": ["9", 0],
+      "seed": 0, "steps": 50, "cfg": 3, "sampler_name": "euler", "scheduler": "simple", "denoise": 1
+    },
+    "_meta": { "title": "MOSS 单次采样", "cosmosVision": { "seedModes": { "seed": "randomize" } } }
+  },
+  "15": {
+    "class_type": "VAEDecode",
+    "inputs": { "samples": ["14", 0], "vae": ["3", 0] },
+    "_meta": { "title": "解码图片" }
+  },
+  "16": {
+    "class_type": "PreviewImage",
+    "inputs": { "images": ["15", 0] },
+    "_meta": { "title": "生图结果", "cosmosVision": { "imageOutput": true } }
+  }
+}

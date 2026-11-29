@@ -9,6 +9,7 @@ import {
 import { getTavernHelper } from '@/services/tavern-helper/availability';
 import { buildCustomApi, buildGenerateRawMessagesRequest } from '@/services/tavern-helper/prompt-llm';
 import { buildComicOutputContract, compileComicPrompts } from './layout';
+import { composeComicPromptPresets } from './preset';
 import type { ComicWorkflow } from './workflow';
 
 export interface ComicStorySource {
@@ -28,7 +29,8 @@ export async function planComicPages(
   if (!story.trim()) throw new Error('没有可用于画漫画的楼层正文');
   const helper = getTavernHelper({ silent: false });
   if (!helper) throw new Error('酒馆助手不可用，无法规划漫画');
-  const { promptLlm, promptProfiles, comicPromptLlmMessagePresets, novelai } = settings;
+  const { promptLlm, promptProfiles, promptLlmMessagePresets, comicPromptLlmMessagePresets, novelai } = settings;
+  const presets = composeComicPromptPresets(promptLlmMessagePresets, comicPromptLlmMessagePresets);
   const { autoCharacterInfo, ignoreUserMessagesInHistory, useNpcLibrary } = promptLlm;
   const context = await buildPromptLlmRuntimeContent({
     historyParagraphs: [story],
@@ -38,7 +40,7 @@ export async function planComicPages(
     messageIndex,
   }, promptProfiles, { historyFloorCount: 0, autoCharacterInfo, ignoreUserMessagesInHistory, useNpcLibrary });
   const triggerContext = buildPromptLlmTriggerContext({ imageSource: 'comfyui', novelai, comfyui: workflow.comfyui });
-  const messages = await buildPromptLlmOrderedPrompts(comicPromptLlmMessagePresets, {
+  const messages = await buildPromptLlmOrderedPrompts(presets, {
     ...context,
     historyContent: story,
     focusParagraphContent: story,

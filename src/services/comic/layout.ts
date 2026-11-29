@@ -51,7 +51,7 @@ const PANEL_POSITIONS: Record<number, string[]> = {
 /** 独立于选段的 TAG 提取规则，每轮一次性计划准确的页数。 */
 export function buildComicOutputContract(pageCount: number, canvas: ComicCanvas): string {
   return `只返回一份合法 JSON，可用 <output> 包裹。pages 按阅读顺序排列，必须恰好有 ${pageCount} 项。画布 ${canvas.width}×${canvas.height}，每一项将独立生成一张图片。
-基于本楼完整正文规划全部页。每一页都要承接上一页的剧情和人物状态，不使用「同上」代替画面细节。
+基于本楼完整正文规划全部页。每一页都要承接上一页的剧情和人物状态，不使用「同上」代替画面细节。继承的条目用于补充人物、背景和风格；若含与漫画冲突的单图任务或 Tag 输出约定，以本条的漫画任务和 JSON 结构为准。
 结构示例（仅说明字段，不能借用示例剧情、文字或页数）：
 {"style":"Warm watercolor comic, fine ink outlines","characters":[{"id":"rider","appearance":"Short black hair, round glasses"}],"pages":[{"panels":[{"scene":"At dusk, the rider stands beside a bicycle and looks back.","cast":[{"id":"rider","state":"Yellow raincoat, holding a blue umbrella"}],"lettering":[{"kind":"speech","speaker":"rider","text":"等等！"}]}]}]}
 每页 1–4 格；2 格上下排，3 格上方一格、下方左右两格，4 格按 2×2 从左到右、从上到下。每格的 scene 只写可画的事件；cast 只列该格实际入镜人物，id 对应 characters 中同一人的唯一小写英文标识，state 写当时的服装、道具或外观状态。无人时 cast 为 []。

@@ -46,6 +46,7 @@ import {
   type PromptLlmSettings,
   type PromptProfilesSettings,
 } from '@/constants/novelai';
+import { removeLegacyDefaultComicParticipant } from '@/services/comic/preset';
 import { normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import {
   RANDOM_PRESET_POOL_SIDES,
@@ -283,6 +284,7 @@ const promptLlmMessageSchema = z.object({
   role: z.enum(PROMPT_LLM_MESSAGE_ROLES),
   content: z.string(),
   enabled: z.boolean().default(DEFAULT_PROMPT_LLM_MESSAGE_ENABLED),
+  useInComic: z.boolean().optional().catch(undefined),
   // 未知枚举降级为 undefined，由 withPromptLlmMessageTriggerDefaults 归一，避免拖垮整表
   triggerMatchMode: promptLlmMessageTriggerMatchModeSchema.optional().catch(undefined),
   triggerKeywordGroups: z.array(z.array(z.string())).default([]).transform(normalizePromptLlmMessageKeywordGroups),
@@ -342,7 +344,9 @@ function parseSettings(value: unknown): CosmosVisionSettings {
     return {
       ...result.data,
       promptLlmMessagePresets: normalizePromptLlmMessagePresets(result.data.promptLlmMessagePresets),
-      comicPromptLlmMessagePresets: normalizePromptLlmMessagePresets(result.data.comicPromptLlmMessagePresets),
+      comicPromptLlmMessagePresets: removeLegacyDefaultComicParticipant(
+        normalizePromptLlmMessagePresets(result.data.comicPromptLlmMessagePresets),
+      ),
     };
   }
   console.warn('[CosmosVision] 设置数据异常，已局部回退默认值', result.error);
@@ -478,9 +482,8 @@ function recoverSettings(value: unknown): CosmosVisionSettings {
     promptLlm: recoverPromptLlmSettings(record.promptLlm),
     promptLlmMessagePresets: recoverPromptLlmMessagePresets(record.promptLlmMessagePresets),
     comic: parseField(comicSettingsSchema, record.comic, DEFAULT_SETTINGS.comic),
-    comicPromptLlmMessagePresets: recoverPromptLlmMessagePresets(
-      record.comicPromptLlmMessagePresets,
-      DEFAULT_SETTINGS.comicPromptLlmMessagePresets,
+    comicPromptLlmMessagePresets: removeLegacyDefaultComicParticipant(
+      recoverPromptLlmMessagePresets(record.comicPromptLlmMessagePresets, DEFAULT_SETTINGS.comicPromptLlmMessagePresets),
     ),
     promptProfiles: recoverPromptProfilesSettings(record.promptProfiles),
     npcLibrary: recoverNpcLibrarySettings(record.npcLibrary),

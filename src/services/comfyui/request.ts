@@ -19,6 +19,7 @@ import {
 } from '@/services/comfyui/meta';
 import { getComfyUIWorkflowValidationError, normalizeComfyUIUrl, parseComfyUIWorkflow } from '@/services/comfyui/parse';
 import { applyModelMatch } from '@/services/comfyui/model-loaders';
+import { applyMossWorkflowLayout, readMossWorkflowPromptRoute } from '@/services/comfyui/moss-layout';
 import { applySeedModes } from '@/services/comfyui/seed-runtime';
 import { fetchComfyUIObjectInfo, getCachedComfyUIObjectInfo } from '@/services/comfyui/object-info';
 import { getActiveComfyUIWorkflowJson, getActiveComfyUIWorkflowPreset } from '@/services/comfyui/workflow-presets';
@@ -212,12 +213,14 @@ export async function buildComfyUIResolvedRequestFromPrompts(
   const loraPlan = resolveLoraPlan(workflow, settings, loraOverride);
   applyLoraPlan(workflow, loraPlan);
   const hasLoraNode = loraPlan.assignments.length > 0;
+  const mossPromptRoute = readMossWorkflowPromptRoute(workflow);
   applyModelMatch(workflow);
-  // 仅当工作流确实承载了生效 LoRA 时才前置触发词，避免未加载的 LoRA 污染提示词
-  const triggeredPositivePrompt = hasLoraNode
+  // MOSS 图内自行拼接；其他工作流只对实际注入 LoRA 的请求前置触发词。
+  const triggeredPositivePrompt = hasLoraNode && !mossPromptRoute
     ? prependLoraTriggerWords(positivePrompt, loraTriggerWords)
     : positivePrompt;
   applyPromptBindings(workflow, triggeredPositivePrompt, negativePrompt);
+  if (mossPromptRoute) applyMossWorkflowLayout(workflow, mossPromptRoute, positivePrompt);
   const seedValues = applySeedModes(workflow, workflowJson);
   const imageOutputNodeId = readImageOutputNodeId(workflow)!;
   const exportNodeId = ensureImageExportNode(workflow, imageOutputNodeId, objectInfo);

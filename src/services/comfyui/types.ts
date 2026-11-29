@@ -22,6 +22,8 @@ export interface CosmosVisionNodeMeta {
   imageBindings?: Record<string, ImageBindingSource>;
   imageOutput?: boolean;
   modelMatch?: boolean;
+  /** 由原生 MOSS Layout 节点组装提示词，上游工作流已拼接 LoRA 触发词。 */
+  mossLayoutPrompt?: boolean;
   /** 该 LoRA 节点使用的 LoRA 组绑定（仅 LoRA 加载器节点有意义） */
   loraBinding?: ComfyUILoraNodeBinding;
 }

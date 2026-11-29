@@ -3,6 +3,7 @@ import {
   DEFAULT_COMFYUI_WORKFLOW_K2_ANIMA_JSON,
   DEFAULT_COMFYUI_WORKFLOW_PRESET_ID,
   DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA,
+  DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS,
   createComfyUIWorkflowPresetSettings,
 } from '@/constants/comfyui';
 import { validateImageOutput, validatePromptBindings } from '@/services/comfyui/meta';
@@ -79,6 +80,7 @@ describe('comfyui k2-anima default workflow', () => {
     expect(settings.presets.map(preset => preset.id)).toEqual([
       DEFAULT_COMFYUI_WORKFLOW_PRESET_ID,
       DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA,
+      DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS,
     ]);
     expect(settings.activePresetId).toBe(DEFAULT_COMFYUI_WORKFLOW_PRESET_ID);
     expect(settings.presets[1].workflowJson).toBe(DEFAULT_COMFYUI_WORKFLOW_K2_ANIMA_JSON);

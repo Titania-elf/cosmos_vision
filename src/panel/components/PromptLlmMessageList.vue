@@ -143,6 +143,17 @@
         <PromptLlmTriggerEditor v-model="editorDraft" />
       </Fluid>
 
+      <div v-if="!props.comic" class="cv-field-control">
+        <label class="cv-field-inline">
+          <span>画漫画时也使用</span>
+          <ToggleSwitch
+            :model-value="isPromptLlmMessageSharedWithComic(editorDraft)"
+            @update:model-value="value => updateDraftField('useInComic', value)"
+          />
+        </label>
+        <div class="cv-field-hint">漫画会继承当前选段预设。仅用于单图或 Tag 输出的条目请关闭此选项。</div>
+      </div>
+
       <div class="cv-field">
         <div class="cv-field-header">
           <span>{{ getEditorContentLabel(editorDraft) }}</span>
@@ -205,6 +216,7 @@
 
 <script setup lang="ts">
 import Popover from 'primevue/popover';
+import { isPromptLlmMessageSharedWithComic } from '@/constants/comic';
 import { requestConfirmation, type ShowConfirm } from '@/panel/confirm-action';
 import PromptVariablePickerDialog from '@/panel/components/PromptVariablePickerDialog.vue';
 import {

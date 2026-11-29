@@ -1,6 +1,7 @@
 import type { ImagePromptPresetReferences } from '@/constants/image-prompt';
 import defaultComfyUIWorkflowJson from './default-comfyui-workflow.json?raw';
 import defaultComfyUIWorkflowK2AnimaJson from './default-comfyui-workflow-k2-anima.json?raw';
+import defaultComfyUIWorkflowMossJson from './default-comfyui-workflow-moss.json?raw';
 
 /** 图像生成来源 */
 export const IMAGE_SOURCES = [
@@ -20,6 +21,8 @@ export const DEFAULT_COMFYUI_WORKFLOW_PRESET_ID = 'comfyui-workflow-default';
 export const DEFAULT_COMFYUI_WORKFLOW_PRESET_NAME = '默认工作流';
 export const DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA = 'comfyui-workflow-k2-anima';
 export const DEFAULT_COMFYUI_WORKFLOW_PRESET_NAME_K2_ANIMA = 'Krea2/Anima默认工作流';
+export const DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS = 'comfyui-workflow-moss-single';
+export const DEFAULT_COMFYUI_WORKFLOW_PRESET_NAME_MOSS = 'MOSS 单采（LoRA Manager）';
 
 /** 默认工作流中用于教程演示的绑定节点 */
 export const DEFAULT_COMFYUI_TUTORIAL_NODE_IDS = {
@@ -36,6 +39,9 @@ export const DEFAULT_COMFYUI_WORKFLOW_JSON = defaultComfyUIWorkflowJson.trim();
 
 /** ComfyUI K2/Anima默认工作流（UNETLoader + RegexMatch 分流 Krea-2 / Anima） */
 export const DEFAULT_COMFYUI_WORKFLOW_K2_ANIMA_JSON = defaultComfyUIWorkflowK2AnimaJson.trim();
+
+/** MOSS-Image SFT 单采；普通提示词和漫画 Layout 共用同一个采样器。 */
+export const DEFAULT_COMFYUI_WORKFLOW_MOSS_JSON = defaultComfyUIWorkflowMossJson.trim();
 
 /**
  * 创建默认 ComfyUI LoRA 设置
@@ -117,14 +123,22 @@ export function createDefaultComfyUIWorkflowK2AnimaPreset(): ComfyUIWorkflowPres
   );
 }
 
-/**
- * 创建默认 ComfyUI 工作流预设集合
- * 含原默认工作流与Krea-2 / Anima工作流，当前预设保持原默认，不打扰用户已选工作流
- * @returns 工作流预设集合
- */
+/** 创建内置 MOSS 单采工作流预设。 */
+export function createDefaultComfyUIWorkflowMossPreset(): ComfyUIWorkflowPreset {
+  return createComfyUIWorkflowPreset(
+    DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS,
+    DEFAULT_COMFYUI_WORKFLOW_PRESET_NAME_MOSS,
+    DEFAULT_COMFYUI_WORKFLOW_MOSS_JSON,
+  );
+}
+
+/** 创建内置工作流预设集合；默认激活项保持不变。 */
 export function createComfyUIWorkflowPresetSettings(): ComfyUIWorkflowPresetSettings {
   const preset = createComfyUIWorkflowPreset(DEFAULT_COMFYUI_WORKFLOW_PRESET_ID, DEFAULT_COMFYUI_WORKFLOW_PRESET_NAME);
-  return { activePresetId: preset.id, presets: [preset, createDefaultComfyUIWorkflowK2AnimaPreset()] };
+  return {
+    activePresetId: preset.id,
+    presets: [preset, createDefaultComfyUIWorkflowK2AnimaPreset(), createDefaultComfyUIWorkflowMossPreset()],
+  };
 }
 
 /**

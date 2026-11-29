@@ -297,6 +297,8 @@ export interface PromptLlmMessage {
   content: string;
   /** 是否启用该条目 */
   enabled?: boolean;
+  /** 在选段预设中显式设置是否也供画漫画继承。 */
+  useInComic?: boolean;
   /** 运行时触发匹配模式 */
   triggerMatchMode?: PromptLlmMessageTriggerMatchMode;
   /** 关键词触发组列表；每组内部任一命中，空组不参与 */

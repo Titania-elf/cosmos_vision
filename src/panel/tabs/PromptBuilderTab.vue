@@ -53,7 +53,8 @@
 
     <div data-cv-tutorial="prompt-llm-builder-preset">
       <div class="mb-(--cv-space-5xl)">
-        <h2 class="cv-section-title">{{ isComicMode ? '漫画提示词预设' : '提示词生成预设' }}</h2>
+        <h2 class="cv-section-title">{{ isComicMode ? '漫画追加预设' : '提示词生成预设' }}</h2>
+        <p v-if="isComicMode" class="cv-field-hint">当前继承选段预设「{{ inheritedPresetName }}」的共用条目。本页只编辑画漫画时追加的条目。</p>
       </div>
 
       <PresetSelector
@@ -223,7 +224,7 @@ import {
   downloadActivePromptLlmPresetPackage,
   importPresetPackageFile,
 } from '@/services/data-portability/preset-toolbar';
-import { normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
+import { getActivePromptLlmPreset, normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import { clonePromptLlmMessage } from '@/services/prompt-llm/message-source';
 import { useSettingsStore } from '@/store/settings';
 import manifest from '../../../manifest.json';
@@ -312,6 +313,7 @@ const presetKindOptions = [
   { label: '画漫画', value: 'comic' },
 ];
 const isComicMode = computed(() => presetKind.value === 'comic');
+const inheritedPresetName = computed(() => getActivePromptLlmPreset(settings.promptLlmMessagePresets).name.trim() || '未命名预设');
 const presetSection = computed(() => isComicMode.value ? 'comicPromptLlmMessagePresets' : 'promptLlmMessagePresets');
 const presetCollection = computed(() => settings[presetSection.value]);
 const builtInPresets = computed(() => isComicMode.value ? DEFAULT_COMIC_PROMPT_PRESETS.presets : defaultPromptLlmPresetSettings.presets);

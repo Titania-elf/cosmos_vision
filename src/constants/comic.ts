@@ -1,5 +1,21 @@
-import { PROMPT_LLM_PARTICIPANT_TOKEN } from '@/constants/prompt-llm-tokens';
+import defaultPromptLlmPresetSettings, {
+  ILLUSTRATION_ONLY_DEFAULT_PROMPT_LLM_MESSAGE_IDS,
+} from '@/constants/default-prompt-llm-preset';
 import type { PromptLlmMessage, PromptLlmMessagePresetSettings } from '@/constants/prompt-llm';
+
+// 兼容旧版克隆时换了 ID、但保留了原文的内置单图条目。
+const ILLUSTRATION_ONLY_DEFAULT_PROMPT_CONTENT = new Set(
+  defaultPromptLlmPresetSettings.presets.flatMap(({ messages }) => messages
+    .filter(message => ILLUSTRATION_ONLY_DEFAULT_PROMPT_LLM_MESSAGE_IDS.has(message.id))
+    .map(message => message.content.trim())),
+);
+
+export function isPromptLlmMessageSharedWithComic(message: PromptLlmMessage): boolean {
+  return message.useInComic ?? (
+    !ILLUSTRATION_ONLY_DEFAULT_PROMPT_LLM_MESSAGE_IDS.has(message.id)
+    && !ILLUSTRATION_ONLY_DEFAULT_PROMPT_CONTENT.has(message.content.trim())
+  );
+}
 
 export const MIN_COMIC_PAGES = 1;
 export const MAX_COMIC_PAGES = 5;
@@ -20,6 +36,7 @@ export function isComicPageCount(value: unknown): value is number {
 }
 
 const DEFAULT_COMIC_PRESET_ID = 'prompt-llm-comic-moss';
+export const LEGACY_COMIC_PARTICIPANT_MESSAGE_ID = `${DEFAULT_COMIC_PRESET_ID}-participants`;
 
 function comicMessage(id: string, title: string, role: PromptLlmMessage['role'], content: string): PromptLlmMessage {
   return {
@@ -45,7 +62,6 @@ export const DEFAULT_COMIC_PROMPT_PRESETS: PromptLlmMessagePresetSettings = {
 先按时间顺序理解整层，包括开头、转折和收尾；再按页数分配剧情。每页推进不同的故事节拍，下一页承接上一页的动作、站位、场景和道具状态，不把每页当成互不相关的插画或反复重演同一剧情。正文短时使用无字的环境、反应或细节镜头，不为凑页添加新事件。
 为整套漫画指定统一的媒介、线条、配色和角色外观。选取每格可画的瞬间，写出镜头、空间关系、人物动作表情与延续下来的服装、道具状态；保持人物一致，只在原文明确变化时改变。人物资料只补外观，不补写剧情。
 有必要时才加短气泡或旁白。文字挑选正文中的短原句，保留原语言、字形和标点，允许添加排版换行，不擅自续写或翻译。不要额外画标题、页码、水印或随机字。画面描述默认用英文，画面文字保持原文。`),
-      comicMessage('participants', '人物外观参考', 'system', PROMPT_LLM_PARTICIPANT_TOKEN),
       comicMessage('story', '整楼正文与页数', 'user', `将以下完整回复画成 ${COMIC_PAGE_COUNT_TOKEN} 页连续漫画。\n\n<comic_story>\n${COMIC_STORY_TOKEN}\n</comic_story>`),
     ],
   }],

@@ -89,6 +89,7 @@ export function buildSavedPromptLlmMessage(
   return withPromptLlmMessageTriggerDefaults({
     ...buildPromptLlmMessageByKind(draft, worldbooks),
     enabled: draft.enabled !== false,
+    ...(draft.useInComic === undefined ? {} : { useInComic: draft.useInComic }),
     triggerMatchMode: draft.triggerMatchMode,
     triggerKeywordGroups: draft.triggerKeywordGroups,
     triggerModels: draft.triggerModels,

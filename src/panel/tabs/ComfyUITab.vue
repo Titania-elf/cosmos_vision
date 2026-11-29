@@ -129,6 +129,7 @@ import {
   DEFAULT_COMFYUI_WORKFLOW_JSON,
   DEFAULT_COMFYUI_WORKFLOW_PRESET_ID,
   DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA,
+  DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS,
   type ComfyUIWorkflowPreset,
 } from '@/constants/comfyui';
 import { fetchComfyUILoraNames } from '@/services/comfyui/api';
@@ -266,6 +267,7 @@ const isImportVisible = ref(false);
 const DEFAULT_WORKFLOW_DESCRIPTIONS: Record<string, string> = {
   [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID]: 'ComfyUI + Lora-Manager 默认模板',
   [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_K2_ANIMA]: 'UNETLoader + RegexMatch 分流 Krea-2 / Anima',
+  [DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS]: 'MOSS-Image SFT 单采，LoRA Manager 加载并在图内拼接触发词，支持漫画 Layout',
 };
 
 /** 可导入的默认工作流初始预设 */
