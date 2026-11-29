@@ -46,7 +46,7 @@ import {
   type PromptLlmSettings,
   type PromptProfilesSettings,
 } from '@/constants/novelai';
-import { removeLegacyDefaultComicParticipant } from '@/services/comic/preset';
+import { mergeLegacyComicPromptPresets } from '@/services/comic/preset';
 import { normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import {
   RANDOM_PRESET_POOL_SIDES,
@@ -290,6 +290,7 @@ const promptLlmMessageSchema = z.object({
   triggerKeywordGroups: z.array(z.array(z.string())).default([]).transform(normalizePromptLlmMessageKeywordGroups),
   triggerModels: z.array(z.string()).default([]).transform(normalizePromptLlmMessageModels),
   triggerImageSources: z.array(z.string()).default([]).transform(normalizePromptLlmMessageImageSources),
+  triggerComicMode: z.boolean().optional().catch(undefined),
   reference: promptWorldbookSourceReferenceSchema.catch({}).optional(),
 });
 
@@ -308,7 +309,9 @@ const promptLlmMessagePresetSettingsSchema = promptLlmMessagePresetSettingsBaseS
   'activePresetId 必须指向已有提示词消息预设',
 );
 
+const legacyComicPresetsSchema = promptLlmMessagePresetSettingsBaseSchema.optional().catch(undefined);
 const comicSettingsSchema = z.object({
+  enabled: z.boolean().catch(false).default(false),
   workflowPresetId: z.string().catch('').default(''),
   resolutionTargetKey: z.string().catch('').default(''),
 });
@@ -324,9 +327,7 @@ const cosmosVisionSettingsSchema = z.object({
   promptLlm: promptLlmSettingsSchema,
   promptLlmMessagePresets: promptLlmMessagePresetSettingsSchema,
   comic: comicSettingsSchema.default(() => ({ ...DEFAULT_SETTINGS.comic })),
-  comicPromptLlmMessagePresets: promptLlmMessagePresetSettingsSchema.default(() =>
-    _.cloneDeep(DEFAULT_SETTINGS.comicPromptLlmMessagePresets),
-  ),
+  comicPromptLlmMessagePresets: legacyComicPresetsSchema,
   promptProfiles: promptProfilesSettingsSchema,
   npcLibrary: npcLibrarySettingsSchema,
   randomPresetPools: randomPresetPoolSettingsSchema,
@@ -344,9 +345,6 @@ function parseSettings(value: unknown): CosmosVisionSettings {
     return {
       ...result.data,
       promptLlmMessagePresets: normalizePromptLlmMessagePresets(result.data.promptLlmMessagePresets),
-      comicPromptLlmMessagePresets: removeLegacyDefaultComicParticipant(
-        normalizePromptLlmMessagePresets(result.data.comicPromptLlmMessagePresets),
-      ),
     };
   }
   console.warn('[CosmosVision] 设置数据异常，已局部回退默认值', result.error);
@@ -362,7 +360,26 @@ function normalizeSettings(value: unknown): PlainRecord {
   const record = _.cloneDeep(toPlainRecord(value)) as PlainRecord;
   normalizeLegacyNovelAIGuidance(record);
   normalizeLegacyPromptLlmConnection(record);
+  normalizeLegacyComicPresets(record);
   return defaultsDeepArrayAtomic(record);
+}
+
+/** 旧配置没有模式开关；首次读取时合并预设，不在日后重新注入用户已删的条目。 */
+function normalizeLegacyComicPresets(record: PlainRecord): void {
+  const comic = toPlainRecord(record.comic);
+  if (typeof comic.enabled === 'boolean') return;
+  record.comic = {
+    ...comic,
+    enabled: typeof comic.workflowPresetId === 'string' && Boolean(comic.workflowPresetId.trim()),
+  };
+  const legacy = legacyComicPresetsSchema.parse(record.comicPromptLlmMessagePresets);
+  if (record.promptLlmMessagePresets === undefined && !legacy) return;
+  const shared = recoverPresetSettings(
+    promptLlmMessagePresetSettingsBaseSchema,
+    record.promptLlmMessagePresets,
+    DEFAULT_SETTINGS.promptLlmMessagePresets,
+  );
+  record.promptLlmMessagePresets = mergeLegacyComicPromptPresets(shared, legacy);
 }
 
 /**
@@ -482,9 +499,7 @@ function recoverSettings(value: unknown): CosmosVisionSettings {
     promptLlm: recoverPromptLlmSettings(record.promptLlm),
     promptLlmMessagePresets: recoverPromptLlmMessagePresets(record.promptLlmMessagePresets),
     comic: parseField(comicSettingsSchema, record.comic, DEFAULT_SETTINGS.comic),
-    comicPromptLlmMessagePresets: removeLegacyDefaultComicParticipant(
-      recoverPromptLlmMessagePresets(record.comicPromptLlmMessagePresets, DEFAULT_SETTINGS.comicPromptLlmMessagePresets),
-    ),
+    comicPromptLlmMessagePresets: legacyComicPresetsSchema.parse(record.comicPromptLlmMessagePresets),
     promptProfiles: recoverPromptProfilesSettings(record.promptProfiles),
     npcLibrary: recoverNpcLibrarySettings(record.npcLibrary),
     randomPresetPools: recoverRandomPresetPoolsSettings(record.randomPresetPools),

@@ -1,17 +1,7 @@
 <template>
   <div class="flex flex-col gap-0">
-    <SelectButton
-      v-model="presetKind"
-      class="mb-(--cv-space-5xl)"
-      :options="presetKindOptions"
-      option-label="label"
-      option-value="value"
-      :allow-empty="false"
-      aria-label="提示词预设用途"
-    />
-    <ComicWorkflowBinding v-if="isComicMode" />
-    <h2 v-if="!isComicMode" class="cv-section-title">历史上下文</h2>
-    <div v-if="!isComicMode" class="cv-section-body">
+    <h2 class="cv-section-title">历史上下文</h2>
+    <div class="cv-section-body">
       <div>
         <div class="flex flex-col gap-(--cv-space-5xl)">
           <div class="cv-field" data-cv-tutorial="prompt-llm-builder-auto-character-info">
@@ -49,12 +39,11 @@
       </div>
     </div>
 
-    <AutoCompositionPanel v-if="!isComicMode" class="mb-(--cv-space-5xl)" />
+    <AutoCompositionPanel class="mb-(--cv-space-5xl)" />
 
     <div data-cv-tutorial="prompt-llm-builder-preset">
       <div class="mb-(--cv-space-5xl)">
-        <h2 class="cv-section-title">{{ isComicMode ? '漫画追加预设' : '提示词生成预设' }}</h2>
-        <p v-if="isComicMode" class="cv-field-hint">当前继承选段预设「{{ inheritedPresetName }}」的共用条目。本页只编辑画漫画时追加的条目。</p>
+        <h2 class="cv-section-title">提示词生成预设</h2>
       </div>
 
       <PresetSelector
@@ -74,7 +63,7 @@
 
       <PresetImportDialog
         v-model:visible="isImportVisible"
-        :title="isComicMode ? '导入漫画提示词预设' : '导入提示词生成预设'"
+        title="导入提示词生成预设"
         :defaults="defaultPresetImportOptions"
         :existing-ids="presetCollection.presets.map(preset => preset.id)"
         @import-file="importPresetPackage"
@@ -82,9 +71,9 @@
       />
     </div>
 
-    <PromptLlmMessageList :key="presetSection" v-model="messages" :comic="isComicMode" />
+    <PromptLlmMessageList v-model="messages" />
 
-    <div v-if="!isComicMode" class="mb-(--cv-space-3xl) flex items-center gap-(--cv-space-sm)">
+    <div class="mb-(--cv-space-3xl) flex items-center gap-(--cv-space-sm)">
       <h2 class="cv-section-title mt-(--cv-space-10xl) mb-0 inline-flex items-center gap-(--cv-space-sm)">
         <span>Tag提取规则</span>
         <div
@@ -101,7 +90,7 @@
         </div>
       </h2>
     </div>
-    <div v-if="!isComicMode" class="cv-section-body">
+    <div class="cv-section-body">
       <div class="cv-field">
         <div class="cv-field-control">
           <label class="cv-field-inline" style="margin-bottom: 0">
@@ -205,8 +194,6 @@
 <script setup lang="ts">
 import { uuidv4 } from '@sillytavern/scripts/utils';
 import AutoCompositionPanel from '@/panel/components/AutoCompositionPanel.vue';
-import ComicWorkflowBinding from '@/panel/components/ComicWorkflowBinding.vue';
-import { DEFAULT_COMIC_PROMPT_PRESETS } from '@/constants/comic';
 import PresetImportDialog from '@/panel/components/PresetImportDialog.vue';
 import PresetSelector from '@/panel/components/PresetSelector.vue';
 import PromptLlmMessageList from '@/panel/components/PromptLlmMessageList.vue';
@@ -224,7 +211,7 @@ import {
   downloadActivePromptLlmPresetPackage,
   importPresetPackageFile,
 } from '@/services/data-portability/preset-toolbar';
-import { getActivePromptLlmPreset, normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
+import { normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import { clonePromptLlmMessage } from '@/services/prompt-llm/message-source';
 import { useSettingsStore } from '@/store/settings';
 import manifest from '../../../manifest.json';
@@ -307,16 +294,8 @@ const extractModeOptions = [
   { label: '正则', value: 'regex' },
 ];
 
-const presetKind = ref<'illustration' | 'comic'>('illustration');
-const presetKindOptions = [
-  { label: '选段插画', value: 'illustration' },
-  { label: '画漫画', value: 'comic' },
-];
-const isComicMode = computed(() => presetKind.value === 'comic');
-const inheritedPresetName = computed(() => getActivePromptLlmPreset(settings.promptLlmMessagePresets).name.trim() || '未命名预设');
-const presetSection = computed(() => isComicMode.value ? 'comicPromptLlmMessagePresets' : 'promptLlmMessagePresets');
-const presetCollection = computed(() => settings[presetSection.value]);
-const builtInPresets = computed(() => isComicMode.value ? DEFAULT_COMIC_PROMPT_PRESETS.presets : defaultPromptLlmPresetSettings.presets);
+const presetCollection = computed(() => settings.promptLlmMessagePresets);
+const builtInPresets = defaultPromptLlmPresetSettings.presets;
 const activePreset = computed(() => {
   const { activePresetId, presets } = presetCollection.value;
   return presets.find(preset => preset.id === activePresetId) ?? presets[0];
@@ -330,7 +309,7 @@ const showConfirm = inject<(options: ConfirmOptions) => Promise<boolean>>('showC
 const isImportVisible = ref(false);
 
 /** 可导入的默认提示词生成预设选项 */
-const defaultPresetImportOptions = computed(() => builtInPresets.value.map(preset => ({
+const defaultPresetImportOptions = computed(() => builtInPresets.map(preset => ({
   id: preset.id,
   name: preset.name,
 })));
@@ -442,7 +421,7 @@ function deletePreset(id: string): void {
  */
 function importDefaults(ids: string[]): void {
   const incoming = ids
-    .map(id => builtInPresets.value.find(preset => preset.id === id))
+    .map(id => builtInPresets.find(preset => preset.id === id))
     .filter(preset => preset !== undefined);
   if (!incoming.length) return;
 
@@ -459,7 +438,7 @@ function importDefaults(ids: string[]): void {
  */
 function exportPresetPackage(): void {
   try {
-    downloadActivePromptLlmPresetPackage(settings, manifest.version, presetSection.value);
+    downloadActivePromptLlmPresetPackage(settings, manifest.version);
     toastr.success('已导出当前 LLM 预设');
   } catch (error) {
     reportPresetToolbarError('导出 LLM 预设失败', error);
@@ -472,7 +451,7 @@ function exportPresetPackage(): void {
  */
 async function importPresetPackage(file: File): Promise<void> {
   try {
-    const result = await importPresetPackageFile(file, presetSection.value, settings);
+    const result = await importPresetPackageFile(file, 'promptLlmMessagePresets', settings);
     applyImportedSettings(result.settings);
     toastr.success(`LLM 预设导入完成：成功 ${result.imported} 项`);
   } catch (error) {

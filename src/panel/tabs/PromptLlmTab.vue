@@ -27,6 +27,18 @@
         </label>
       </div>
 
+      <h2 class="cv-section-title">漫画模式</h2>
+      <div class="cv-section-body">
+        <div class="cv-field-control">
+          <label class="cv-field-inline">
+            <span>开启漫画模式</span>
+            <ToggleSwitch v-model="settings.comic.enabled" />
+          </label>
+          <div class="cv-field-hint">保存设置后，可从 AI 回复的操作菜单发起画漫画。普通选段不会触发漫画条目。</div>
+        </div>
+      </div>
+      <ComicWorkflowBinding v-if="settings.comic.enabled" />
+
       <!-- 下：账号列表 -->
       <h2 class="cv-section-title">账号列表</h2>
       <div class="cv-section-body" data-cv-tutorial="prompt-llm-connection">
@@ -47,6 +59,7 @@
 <script setup lang="ts">
 import PromptBuilderTab from './PromptBuilderTab.vue';
 import PromptLlmTestTab from './PromptLlmTestTab.vue';
+import ComicWorkflowBinding from '@/panel/components/ComicWorkflowBinding.vue';
 import PromptLlmAccountList from '@/panel/components/PromptLlmAccountList.vue';
 import { PROMPT_LLM_ROUTING_MODES } from '@/constants/prompt-llm';
 import { getRoutingModeHint } from '@/constants/routing';

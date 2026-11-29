@@ -50,7 +50,7 @@
           <span>条件类型</span>
           <Select
             :model-value="row.type"
-            :options="buildTypeOptions()"
+            :options="buildTypeOptions(row.id)"
             option-label="label"
             option-value="value"
             fluid
@@ -99,9 +99,8 @@
             />
           </div>
 
-          <!-- 生图源选择 -->
           <Select
-            v-else
+            v-else-if="row.type === 'image_source'"
             :model-value="row.value || null"
             :options="IMAGE_SOURCE_OPTIONS"
             option-label="label"
@@ -110,6 +109,17 @@
             fluid
             class="w-full min-w-0"
             @update:model-value="value => updateImageSourceRow(index, value)"
+          />
+          <Select
+            v-else
+            :model-value="row.value || null"
+            :options="COMIC_MODE_OPTIONS"
+            option-label="label"
+            option-value="value"
+            placeholder="选择漫画模式状态"
+            fluid
+            class="w-full min-w-0"
+            @update:model-value="value => updateComicModeRow(index, value)"
           />
         </div>
       </div>
@@ -142,7 +152,8 @@ import { cosmosAutocompleteFieldPt } from '@/services/primevue/primevue-pt';
 import { useSettingsStore } from '@/store/settings';
 
 type TopMode = 'always' | 'condition';
-type ConditionType = 'keyword' | 'model' | 'image_source';
+type ConditionType = 'keyword' | 'model' | 'image_source' | 'comic_mode';
+type ComicModeValue = 'on' | 'off';
 type ConditionMatchMode = Exclude<PromptLlmMessageTriggerMatchMode, 'always'>;
 
 interface ConditionRow {
@@ -171,6 +182,10 @@ const CONDITION_MATCH_MODE_OPTIONS: Array<{ label: string; value: ConditionMatch
 
 const DEFAULT_CONDITION_MATCH_MODE: ConditionMatchMode = 'all_match';
 const IMAGE_SOURCE_OPTIONS = IMAGE_SOURCES.map(item => ({ label: item.label, value: item.value }));
+const COMIC_MODE_OPTIONS: Array<{ label: string; value: ComicModeValue }> = [
+  { label: '开启（漫画请求）', value: 'on' },
+  { label: '关闭（普通请求）', value: 'off' },
+];
 const NAI_MODEL_VALUES: string[] = NOVELAI_MODELS.map(item => item.value);
 
 const message = defineModel<PromptLlmMessage>({ required: true });
@@ -208,6 +223,10 @@ function getConditionSummary(row: ConditionRow): string {
       const matched = IMAGE_SOURCE_OPTIONS.find(item => item.value === row.value);
       return matched ? `生图源: ${matched.label}` : '生图源: 未配置';
     }
+    case 'comic_mode': {
+      const matched = COMIC_MODE_OPTIONS.find(item => item.value === row.value);
+      return matched ? `漫画模式: ${matched.label}` : '漫画模式: 未配置';
+    }
     default:
       return '未配置条件';
   }
@@ -228,7 +247,7 @@ const triggerMatchModeHint = computed<string>(() => {
     return '所有配置的条件必须全都不满足时才发送。';
   }
   if (mode === 'any_mismatch') {
-    return '配置的条件中只要有任意一个满足就不发送。';
+    return '配置的条件中只要有任意一个不满足即发送。';
   }
   return '未配置条件时默认不发送。';
 });
@@ -347,16 +366,24 @@ function updateImageSourceRow(index: number, value: ImageSource | null | undefin
   writeConditionRows(conditionRows.value);
 }
 
-/**
- * 构建条件类型下拉选项
- * @returns 类型选项
- */
-function buildTypeOptions(): TypeOption[] {
-  return [
+function updateComicModeRow(index: number, value: ComicModeValue | null | undefined): void {
+  const current = conditionRows.value[index];
+  if (!current || current.type !== 'comic_mode') return;
+  current.value = value ?? '';
+  writeConditionRows(conditionRows.value);
+}
+
+/** 漫画模式是单值条件，同一条目只配置一次。 */
+function buildTypeOptions(rowId: string): TypeOption[] {
+  const options: TypeOption[] = [
     { label: '关键词', value: 'keyword' },
     { label: '模型', value: 'model' },
     { label: '生图源', value: 'image_source' },
   ];
+  if (!conditionRows.value.some(row => row.id !== rowId && row.type === 'comic_mode')) {
+    options.push({ label: '漫画模式', value: 'comic_mode' });
+  }
+  return options;
 }
 
 /**
@@ -431,6 +458,9 @@ function readConditionRowsFromMessage(source: PromptLlmMessage): ConditionRow[] 
   for (const imageSource of normalizePromptLlmMessageImageSources(source.triggerImageSources)) {
     rows.push(createValueRow('image_source', imageSource));
   }
+  if (typeof source.triggerComicMode === 'boolean') {
+    rows.push(createValueRow('comic_mode', source.triggerComicMode ? 'on' : 'off'));
+  }
   return rows;
 }
 
@@ -451,11 +481,14 @@ function writeConditionRows(rows: ConditionRow[]): void {
       if (row.value.trim()) models.push(row.value);
       continue;
     }
-    if (row.value.trim()) sources.push(row.value);
+    if (row.type === 'image_source' && row.value.trim()) sources.push(row.value);
   }
   message.value.triggerKeywordGroups = normalizePromptLlmMessageKeywordGroups(groups);
   message.value.triggerModels = normalizePromptLlmMessageModels(models);
   message.value.triggerImageSources = normalizePromptLlmMessageImageSources(sources);
+  const comicMode = rows.find(row => row.type === 'comic_mode')?.value;
+  if (comicMode === 'on' || comicMode === 'off') message.value.triggerComicMode = comicMode === 'on';
+  else delete message.value.triggerComicMode;
 }
 
 /**

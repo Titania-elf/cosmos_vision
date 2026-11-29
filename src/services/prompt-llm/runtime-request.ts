@@ -1,3 +1,4 @@
+import { isPromptLlmMessageSharedWithComic } from '@/constants/comic';
 import { DEFAULT_PROMPT_LLM_OUTPUT_FIELDS } from '@/constants/default-settings';
 import type { CosmosVisionSettings } from '@/constants/novelai';
 import {
@@ -16,7 +17,11 @@ import {
   resolvePromptLlmMessageContent,
   type PromptLlmRuntimeContent,
 } from '@/services/prompt-llm/message-preset';
-import { shouldSendPromptLlmMessage, type PromptLlmTriggerContext } from '@/services/prompt-llm/message-trigger';
+import {
+  resolvePromptLlmMessageTriggerMatchMode,
+  shouldSendPromptLlmMessage,
+  type PromptLlmTriggerContext,
+} from '@/services/prompt-llm/message-trigger';
 import { buildPromptLlmRuntimeContent } from '@/services/prompt-profiles/runtime';
 import { getTavernHelper } from '@/services/tavern-helper/availability';
 import { requestTavernHelperGenerateRaw } from '@/services/tavern-helper/generate-raw';
@@ -90,6 +95,7 @@ export function mergePromptLlmTriggerContext(
     historyContent,
     imageSource: triggerContext?.imageSource ?? 'novelai',
     modelIds: triggerContext?.modelIds ?? [],
+    ...(triggerContext?.comicMode ? { comicMode: true } : {}),
   };
 }
 
@@ -209,10 +215,12 @@ function canSendPromptLlmMessage(
   triggerContext?: PromptLlmTriggerContext,
 ): boolean {
   if (message.enabled === false) return false;
-  return shouldSendPromptLlmMessage(
-    message,
-    mergePromptLlmTriggerContext(runtimeContent.historyContent, triggerContext),
-  );
+  const context = mergePromptLlmTriggerContext(runtimeContent.historyContent, triggerContext);
+  const hasComicCondition = typeof message.triggerComicMode === 'boolean'
+    && resolvePromptLlmMessageTriggerMatchMode(message) !== 'always';
+  // 旧的单图格式规则没有漫画条件，保留其原先的适用范围；显式条件优先。
+  if (context.comicMode && !hasComicCondition && !isPromptLlmMessageSharedWithComic(message)) return false;
+  return shouldSendPromptLlmMessage(message, context);
 }
 
 /**

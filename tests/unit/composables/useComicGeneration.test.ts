@@ -43,7 +43,7 @@ describe('漫画出图顺序', () => {
     let generation!: ReturnType<typeof useComicGeneration>;
     const wrapper = mount(defineComponent({
       setup() {
-        generation = useComicGeneration({ ...DEFAULT_SETTINGS, enabled: true }, vi.fn());
+        generation = useComicGeneration({ ...DEFAULT_SETTINGS, enabled: true, comic: { ...DEFAULT_SETTINGS.comic, enabled: true } }, vi.fn());
         return () => null;
       },
     }));

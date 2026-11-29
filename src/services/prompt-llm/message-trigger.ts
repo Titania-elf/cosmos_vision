@@ -18,7 +18,7 @@ import {
 /** LLM 条目触发字段 */
 export type PromptLlmMessageTriggerFields = Pick<
   PromptLlmMessage,
-  'triggerMatchMode' | 'triggerKeywordGroups' | 'triggerModels' | 'triggerImageSources'
+  'triggerMatchMode' | 'triggerKeywordGroups' | 'triggerModels' | 'triggerImageSources' | 'triggerComicMode'
 >;
 
 /** 运行时触发评估上下文 */
@@ -26,6 +26,8 @@ export interface PromptLlmTriggerContext {
   historyContent: string;
   imageSource: ImageSource;
   modelIds: readonly string[];
+  /** 只由漫画任务设置，不取全局开关作为普通请求的模式。 */
+  comicMode?: boolean;
 }
 
 /**
@@ -154,6 +156,7 @@ function collectEnabledConditionHits(
   for (const group of groups) hits.push(includesPromptLlmKeyword(context.historyContent, group));
   if (models.length) hits.push(matchesPromptLlmTriggerModels(models, context.modelIds));
   if (sources.length) hits.push(sources.includes(context.imageSource));
+  if (typeof message.triggerComicMode === 'boolean') hits.push((context.comicMode === true) === message.triggerComicMode);
   return hits;
 }
 

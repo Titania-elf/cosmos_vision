@@ -65,7 +65,7 @@ describe('内置 MOSS 单采工作流', () => {
     const preset = workflowPresets.presets.find(item => item.id === DEFAULT_COMFYUI_WORKFLOW_PRESET_ID_MOSS)!;
     preset.workflowJson = JSON.stringify(workflow);
     const resolved = resolveComicWorkflow({
-      comic: { workflowPresetId: preset.id, resolutionTargetKey: 'stale-canvas' },
+      comic: { enabled: true, workflowPresetId: preset.id, resolutionTargetKey: 'stale-canvas' },
       comfyui: { ...DEFAULT_SETTINGS.comfyui, url: 'http://localhost:8188', workflowPresets },
     });
     expect(resolved.layoutMode).toBe('native');

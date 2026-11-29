@@ -37,6 +37,7 @@ export function useComicGeneration(settings: CosmosVisionSettings, onBatchSaved:
   }
 
   async function start(reply: ComicReply, story: string, pageCount: number): Promise<void> {
+    if (!settings.comic.enabled) throw new Error('请先在 LLM 模型设置里开启漫画模式');
     if (!isComicPageCount(pageCount)) throw new Error(`漫画张数必须为 1–${MAX_COMIC_PAGES} 的整数`);
     if (!story.trim()) throw new Error('没有可用于画漫画的楼层正文');
     assertReplyAvailable(reply);
@@ -62,6 +63,7 @@ export function useComicGeneration(settings: CosmosVisionSettings, onBatchSaved:
   }
 
   async function resume(reply: ComicReply): Promise<void> {
+    if (!settings.comic.enabled) return;
     const key = comicReplyKey(reply);
     const job = jobs.get(key);
     if (job?.phase !== 'failed' || !job.plan) return;

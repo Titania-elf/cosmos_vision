@@ -15,6 +15,7 @@ import {
   type NovelAIVibePreset,
   type NovelAIVibePresetSettings,
 } from '@/constants/novelai-vibe';
+import { mergeLegacyComicPromptPresets } from '@/services/comic/preset';
 import { importInlineImageFavoriteRecords } from '@/services/inline-image/favorites-cache';
 import { importNovelAIVibeCacheRecords } from '@/services/novelai/vibe-cache';
 import {
@@ -308,9 +309,8 @@ function createSectionImporters(
     novelAIVibeBundle: payload => importNovelAIVibeBundle(result.settings, payload, result),
     promptLlmSettings: payload => mergeObject(result.settings.promptLlm, payload, result),
     promptLlmMessagePresets: payload => importPromptLlmMessagePresets(result.settings.promptLlmMessagePresets, payload, result),
-    comicPromptLlmMessagePresets: payload =>
-      importPromptLlmMessagePresets(result.settings.comicPromptLlmMessagePresets, payload, result),
-    comicSettings: payload => assignObjectSection(result.settings.comic, payload, ['workflowPresetId', 'resolutionTargetKey'], result),
+    comicPromptLlmMessagePresets: payload => importLegacyComicPresets(payload, result),
+    comicSettings: payload => assignObjectSection(result.settings.comic, payload, ['enabled', 'workflowPresetId', 'resolutionTargetKey'], result),
     promptProfiles: payload => importPromptProfiles(result.settings, payload, result),
     randomPresetPools: payload => importRandomPresetPools(result.settings, payload, result),
     inlineFavoritesBundle: payload => importInlineFavoritesBundle(payload, result, zipImageReader),
@@ -360,7 +360,7 @@ function mergeNovelAISettings(target: NovelAISettings, payload: unknown, result:
 
 /**
  * 导入提示词 LLM 消息预设(按 id 合并:相同 id 覆盖,本地独有保留,导入独有追加)
- * @param target 指定用途的预设集合，不跨选段和漫画合并
+ * @param target 共用的 LLM 预设集合
  * @param payload 外部 payload
  * @param result 导入结果
  */
@@ -371,6 +371,19 @@ function importPromptLlmMessagePresets(target: PromptLlmMessagePresetSettings, p
     target.activePresetId = incoming.activePresetId;
   }
   result.imported += incoming.presets.length;
+}
+
+/** 旧漫画包不再生成独立预设；当前旧预设的条目合并到已启用的共享预设。 */
+function importLegacyComicPresets(payload: unknown, result: DataImportResult): void {
+  const legacy = toPromptLlmPresetSettings(payload);
+  if (!legacy.presets.length) return;
+  const settings = result.settings;
+  settings.promptLlmMessagePresets = mergeLegacyComicPromptPresets(settings.promptLlmMessagePresets, legacy, true);
+  settings.comicPromptLlmMessagePresets = {
+    activePresetId: legacy.activePresetId || legacy.presets[0].id,
+    presets: mergeById(settings.comicPromptLlmMessagePresets?.presets ?? [], legacy.presets),
+  };
+  result.imported += legacy.presets.length;
 }
 
 /**

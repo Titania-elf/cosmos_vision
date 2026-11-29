@@ -41,9 +41,8 @@ export const DATA_PORTABILITY_SECTIONS: DataPortabilitySectionDefinition[] = [
   { id: 'imagePromptPresets', label: '固定提示词预设', description: '正面/负面生图固定提示词', defaultSelected: true },
   { id: 'novelAIVibeBundle', label: 'NovelAI Vibe', description: 'Vibe 引用、缓存与缩略图', defaultSelected: true, media: true },
   { id: 'promptLlmSettings', label: 'LLM 配置', description: '来源、模型参数、API Key 与提取规则', defaultSelected: true, sensitive: true },
-  { id: 'promptLlmMessagePresets', label: 'LLM 生成TAG预设', description: '用于生成图片TAG的预设', defaultSelected: true },
-  { id: 'comicPromptLlmMessagePresets', label: '漫画提示词预设', description: '用于规划整楼连续漫画的提示词条目', defaultSelected: true },
-  { id: 'comicSettings', label: '漫画工作流绑定', description: '手动绑定的工作流及画布尺寸节点，不包含工作流', defaultSelected: true },
+  { id: 'promptLlmMessagePresets', label: 'LLM 提示词预设', description: '普通生图与漫画共用的提示词条目及触发条件', defaultSelected: true },
+  { id: 'comicSettings', label: '漫画模式设置', description: '开关、工作流绑定与画布节点，不包含工作流', defaultSelected: true },
   { id: 'promptProfiles', label: '人物资料', description: '用户/角色资料与触发词', defaultSelected: true },
   { id: 'randomPresetPools', label: '随机预设池', description: '按条件随机抽取提示词预设的池配置', defaultSelected: true },
   { id: 'inlineFavoritesBundle', label: '收藏图片', description: '收藏记录、提示词与图片', defaultSelected: true, media: true },
@@ -70,4 +69,5 @@ export function isDataPortabilitySectionId(value: unknown): value is DataPortabi
 /** 旧版 section 标签，仅用于导入旧文件时展示人类可读名称 */
 export const DATA_PORTABILITY_LEGACY_SECTION_LABELS: Partial<Record<DataPortabilitySectionId, string>> = {
   comfyUISettings: 'ComfyUI 配置（旧版）',
+  comicPromptLlmMessagePresets: '漫画预设（旧版，合并到共享预设）',
 };

@@ -3,6 +3,7 @@
  * https://discord.com/channels/1291925535324110879/1443091905490714745
  */
 
+import { DEFAULT_COMIC_PROMPT_ENTRIES } from '@/constants/comic-prompt';
 import type { PromptLlmMessagePresetSettings } from '@/constants/novelai';
 import { DEFAULT_PROMPT_LLM_COMPOSITION_MESSAGE_ID, PROMPT_LLM_COMPOSITION_TOKEN } from '@/constants/image-composition';
 import {
@@ -851,6 +852,7 @@ I will now start listing the tags.
           triggerModels: [],
           triggerImageSources: [],
         },
+        ...DEFAULT_COMIC_PROMPT_ENTRIES,
       ],
     },
   ],

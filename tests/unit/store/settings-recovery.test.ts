@@ -182,8 +182,39 @@ describe('settings store recovery and state management', () => {
     expect(workflowPresets.activePresetId).toBe('my-workflow');
   });
 
+  it('merges legacy comic messages once and retains the saved workflow binding', () => {
+    extensionSettings.cosmos_vision = {
+      comic: { workflowPresetId: 'old-moss', resolutionTargetKey: '' },
+      promptLlmMessagePresets: {
+        activePresetId: DEFAULT_PROMPT_LLM_PRESET_ID,
+        presets: [{ id: DEFAULT_PROMPT_LLM_PRESET_ID, name: '默认预设', messages: [] }],
+      },
+      comicPromptLlmMessagePresets: {
+        activePresetId: 'old-comic',
+        presets: [{ id: 'old-comic', name: '旧预设', messages: [
+          { id: 'custom-beats', title: '逐页节奏', role: 'system', content: '自定义分镜条目' },
+        ] }],
+      },
+    };
+    const store = useSettingsStore();
+    expect(store.settings.comic).toMatchObject({ enabled: true, workflowPresetId: 'old-moss' });
+    const preset = store.settings.promptLlmMessagePresets.presets[0];
+    expect(preset.messages).toContainEqual(expect.objectContaining({
+      id: 'custom-beats', triggerMatchMode: 'all_match', triggerImageSources: ['comfyui'], triggerComicMode: true,
+    }));
+    expect(preset.messages.filter(message => message.triggerComicMode)).toHaveLength(3);
+
+    preset.messages = preset.messages.filter(message => message.id !== 'custom-beats');
+    store.applySettings();
+    setActivePinia(createPinia());
+    const reloaded = useSettingsStore().settings;
+    expect(reloaded.promptLlmMessagePresets.presets[0].messages.map(message => message.id)).not.toContain('custom-beats');
+    expect(reloaded.comicPromptLlmMessagePresets?.presets[0].messages[0].content).toBe('自定义分镜条目');
+  });
+
   it('does not revive deleted default LLM messages on reload', () => {
     extensionSettings.cosmos_vision = {
+      comic: { enabled: false },
       promptLlmMessagePresets: {
         activePresetId: DEFAULT_PROMPT_LLM_PRESET_ID,
         presets: [

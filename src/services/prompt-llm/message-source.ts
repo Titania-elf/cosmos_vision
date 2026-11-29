@@ -80,6 +80,7 @@ export function clonePromptLlmMessage(message: PromptLlmMessage): PromptLlmMessa
     triggerKeywordGroups: message.triggerKeywordGroups,
     triggerModels: message.triggerModels,
     triggerImageSources: message.triggerImageSources,
+    ...(message.triggerComicMode === undefined ? {} : { triggerComicMode: message.triggerComicMode }),
   });
 }
 

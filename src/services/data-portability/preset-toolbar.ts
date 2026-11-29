@@ -22,8 +22,7 @@ import {
 } from '@/services/novelai/vibe-file';
 import { importNovelAIVibePayloadsAsPreset } from '@/services/novelai/vibe-import';
 
-type LlmPresetPackageSection = 'promptLlmMessagePresets' | 'comicPromptLlmMessagePresets';
-export type PresetPackageSection = Extract<DataPortabilitySectionId, 'imagePromptPresets' | 'novelAIVibeBundle' | LlmPresetPackageSection>;
+export type PresetPackageSection = Extract<DataPortabilitySectionId, 'imagePromptPresets' | 'novelAIVibeBundle' | 'promptLlmMessagePresets'>;
 export type ImagePromptPresetKind = keyof ImagePromptPresetSettings;
 
 const JSON_FILE_NAME_PATTERN = /\.json$/i;
@@ -32,19 +31,14 @@ const JSON_FILE_NAME_PATTERN = /\.json$/i;
  * 导出当前激活的 LLM 消息预设
  * @param settings 当前设置
  * @param appVersion 插件版本
- * @param section 选段或漫画的预设集合
  */
-export function downloadActivePromptLlmPresetPackage(
-  settings: CosmosVisionSettings,
-  appVersion?: string,
-  section: LlmPresetPackageSection = 'promptLlmMessagePresets',
-): void {
-  const { activePresetId, presets } = settings[section];
+export function downloadActivePromptLlmPresetPackage(settings: CosmosVisionSettings, appVersion?: string): void {
+  const { activePresetId, presets } = settings.promptLlmMessagePresets;
   const preset = presets.find(item => item.id === activePresetId);
   if (!preset) throw new Error('未找到当前激活的 LLM 预设');
   downloadPresetPayloadFile(
-    { [section]: { activePresetId: preset.id, presets: [_.cloneDeep(preset)] } },
-    [section],
+    { promptLlmMessagePresets: { activePresetId: preset.id, presets: [_.cloneDeep(preset)] } },
+    ['promptLlmMessagePresets'],
     preset.name,
     appVersion,
   );
@@ -103,15 +97,13 @@ export async function importPresetPackageFile(
   currentSettings: CosmosVisionSettings,
 ): Promise<DataImportResult> {
   const preview = buildDataImportPreview(await file.text());
-  if (!preview.sections.some(item => item.id === section)) throw new Error('文件中没有可导入的对应预设');
-  return applyDataImport(
-    preview,
-    resolveImportSections(
-      preview.sections.map(item => item.id),
-      section,
-    ),
-    currentSettings,
-  );
+  const sections: DataPortabilitySectionId[] = [];
+  if (preview.sections.some(item => item.id === section)) sections.push(section);
+  if (section === 'promptLlmMessagePresets' && preview.sections.some(item => item.id === 'comicPromptLlmMessagePresets')) {
+    sections.push('comicPromptLlmMessagePresets');
+  }
+  if (!sections.length) throw new Error('文件中没有可导入的对应预设');
+  return applyDataImport(preview, sections, currentSettings);
 }
 
 /**

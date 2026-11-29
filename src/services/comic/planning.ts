@@ -9,7 +9,6 @@ import {
 import { getTavernHelper } from '@/services/tavern-helper/availability';
 import { buildCustomApi, buildGenerateRawMessagesRequest } from '@/services/tavern-helper/prompt-llm';
 import { buildComicOutputContract, parseComicPlan, type ComicPlan } from './layout';
-import { composeComicPromptPresets } from './preset';
 import { findComicWorkflowPreset } from './workflow';
 
 export interface ComicStorySource {
@@ -28,8 +27,7 @@ export async function requestComicPlan(
   if (!story.trim()) throw new Error('没有可用于画漫画的楼层正文');
   const helper = getTavernHelper({ silent: false });
   if (!helper) throw new Error('酒馆助手不可用，无法规划漫画');
-  const { promptLlm, promptProfiles, promptLlmMessagePresets, comicPromptLlmMessagePresets, novelai } = settings;
-  const presets = composeComicPromptPresets(promptLlmMessagePresets, comicPromptLlmMessagePresets);
+  const { promptLlm, promptProfiles, promptLlmMessagePresets, novelai } = settings;
   const { autoCharacterInfo, ignoreUserMessagesInHistory, useNpcLibrary } = promptLlm;
   const context = await buildPromptLlmRuntimeContent({
     historyParagraphs: [story],
@@ -48,13 +46,13 @@ export async function requestComicPlan(
       workflowPresets: { activePresetId: workflowPreset.id, presets: [workflowPreset] },
     },
   }) : { historyContent: '', imageSource: 'comfyui' as const, modelIds: [] };
-  const messages = await buildPromptLlmOrderedPrompts(presets, {
+  const messages = await buildPromptLlmOrderedPrompts(promptLlmMessagePresets, {
     ...context,
     historyContent: story,
     focusParagraphContent: story,
     comicStoryContent: story,
     comicPageCountContent: String(pageCount),
-  }, triggerContext);
+  }, { ...triggerContext, comicMode: true });
   messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount) });
   if (!messages.some(message => message.role === 'user' && message.content.includes(story))) {
     messages.push({ role: 'user', content: `画成 ${pageCount} 页的本楼剧情素材：\n\n${story}` });

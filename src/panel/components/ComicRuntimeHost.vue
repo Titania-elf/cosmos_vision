@@ -2,6 +2,7 @@
   <template v-for="floor in floorViews" :key="floor.key">
     <Teleport :to="floor.actions">
       <button
+        v-if="settings.comic.enabled"
         type="button"
         class="mes_button cv-comic-message-action fa-solid fa-book-open"
         title="画漫画"
@@ -15,7 +16,7 @@
         <div v-if="floor.job" class="cv-comic-status">
           <p role="status">{{ describeJob(floor.job) }}</p>
           <button
-            v-if="floor.job.phase === 'failed' && floor.job.plan"
+            v-if="settings.comic.enabled && floor.job.phase === 'failed' && floor.job.plan"
             type="button"
             class="menu_button cv-comic-action"
             @click="resume(floor.reply)"
@@ -35,7 +36,7 @@
             </li>
           </ol>
           <button
-            v-if="!floor.busy"
+            v-if="settings.comic.enabled && !floor.busy"
             type="button"
             class="menu_button cv-comic-action"
             @click="startFloorComic(floor, batch.pageCount)"
@@ -46,7 +47,7 @@
   </template>
 
   <Dialog
-    :visible="dialogFloor !== null"
+    :visible="settings.comic.enabled && dialogFloor !== null"
     header="画漫画"
     modal
     :style="{ width: 'min(25rem, calc(100vw - 2rem))' }"
@@ -208,6 +209,9 @@ onMounted(() => {
   refreshFloors();
 });
 watch(() => settings.enabled, scheduleRefresh);
+watch(() => settings.comic.enabled, enabled => {
+  if (!enabled) dialogFloor.value = null;
+});
 onUnmounted(() => {
   for (const event of CHAT_EVENTS) eventSource.removeListener(event, scheduleRefresh);
   if (frame !== null) cancelAnimationFrame(frame);

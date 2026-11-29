@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_COMIC_PROMPT_PRESETS, LEGACY_COMIC_PARTICIPANT_MESSAGE_ID } from '@/constants/comic';
-import defaultIllustrationPresets, {
-  DEFAULT_PROMPT_LLM_COMFYUI_RULES_MESSAGE_ID,
+import { DEFAULT_COMIC_PROMPT_ENTRIES, LEGACY_COMIC_PARTICIPANT_MESSAGE_ID, LEGACY_DEFAULT_COMIC_DIRECTION } from '@/constants/comic-prompt';
+import defaultPresets, {
   DEFAULT_PROMPT_LLM_OUTPUT_FORMAT_ID,
   DEFAULT_PROMPT_LLM_PARTICIPANT_MESSAGE_ID,
-  DEFAULT_PROMPT_LLM_SYSTEM_MESSAGE_ID,
+  DEFAULT_PROMPT_LLM_PRESET_ID,
 } from '@/constants/default-prompt-llm-preset';
 import { PROMPT_LLM_PARTICIPANT_TOKEN } from '@/constants/prompt-llm-tokens';
 import type { PromptLlmMessage, PromptLlmMessagePresetSettings } from '@/constants/prompt-llm';
-import { composeComicPromptPresets, removeLegacyDefaultComicParticipant } from '@/services/comic/preset';
+import { mergeLegacyComicPromptPresets } from '@/services/comic/preset';
 import { getActivePromptLlmPreset } from '@/services/prompt-llm/message-preset';
+import { shouldSendPromptLlmMessage } from '@/services/prompt-llm/message-trigger';
+import { buildPromptLlmOrderedPrompts } from '@/services/prompt-llm/runtime-request';
 
 function message(id: string, fields: Partial<PromptLlmMessage> = {}): PromptLlmMessage {
   return { id, title: id, role: 'system', content: id, ...fields };
@@ -20,42 +21,55 @@ function preset(id: string, messages: PromptLlmMessage[]): PromptLlmMessagePrese
   return { activePresetId: id, presets: [{ id, name: id, messages }] };
 }
 
-function compose(base: PromptLlmMessagePresetSettings, additions = DEFAULT_COMIC_PROMPT_PRESETS): PromptLlmMessage[] {
-  return getActivePromptLlmPreset(composeComicPromptPresets(base, additions)).messages;
-}
+const normalComfyUI = { imageSource: 'comfyui' as const, historyContent: '', modelIds: [] };
+const comicComfyUI = { ...normalComfyUI, comicMode: true };
 
-describe('漫画预设继承', () => {
-  it('按顺序继承当前激活的选段条目，再追加漫画条目，不修改任一预设', () => {
-    const shared = message('人物资料');
-    const reference = message('worldbook_entry-example', { reference: { worldbookName: '设置', entryUid: 1 } });
-    const selectionOnly = message('仅选段', { useInComic: false });
-    const extra = message('漫画输出');
-    const base = { ...preset('选中', [shared, reference, selectionOnly]) };
-    base.presets.unshift(...preset('未选中', [message('旧条目')]).presets);
-    const additions = preset('追加', [extra]);
-    expect(compose(base, additions)).toEqual([shared, reference, extra]);
-    expect(getActivePromptLlmPreset(base).messages).toEqual([shared, reference, selectionOnly]);
-    expect(getActivePromptLlmPreset(additions).messages).toEqual([extra]);
-  });
-
-  it('内置人物条目可继承；单图系统、Tag 语法和格式条目默认跳过，包括旧克隆', () => {
-    const defaults = getActivePromptLlmPreset(defaultIllustrationPresets);
-    const legacyClone = { ...defaults.messages.find(entry => entry.id === DEFAULT_PROMPT_LLM_OUTPUT_FORMAT_ID)!, id: 'old-clone' };
-    const base = preset('默认衍生', [...defaults.messages, legacyClone]);
-    const ids = compose(base).map(entry => entry.id);
-    expect(ids).toContain(DEFAULT_PROMPT_LLM_PARTICIPANT_MESSAGE_ID);
-    for (const id of [DEFAULT_PROMPT_LLM_SYSTEM_MESSAGE_ID, DEFAULT_PROMPT_LLM_COMFYUI_RULES_MESSAGE_ID, DEFAULT_PROMPT_LLM_OUTPUT_FORMAT_ID, 'old-clone']) {
-      expect(ids).not.toContain(id);
+describe('共享预设的漫画条目', () => {
+  it('默认漫画条目置于末尾，只有生图源和请求模式都命中时发送', () => {
+    const builtIn = getActivePromptLlmPreset(defaultPresets);
+    expect(builtIn.messages.slice(-2)).toEqual(DEFAULT_COMIC_PROMPT_ENTRIES);
+    for (const entry of DEFAULT_COMIC_PROMPT_ENTRIES) {
+      expect(entry.triggerMatchMode).toBe('all_match');
+      expect(shouldSendPromptLlmMessage(entry, comicComfyUI)).toBe(true);
+      expect(shouldSendPromptLlmMessage(entry, normalComfyUI)).toBe(false);
+      expect(shouldSendPromptLlmMessage(entry, { ...comicComfyUI, imageSource: 'novelai' })).toBe(false);
     }
   });
 
-  it('只清除旧版未编辑的人物重复项，保留已自定义的漫画条目', () => {
-    const legacy = message(LEGACY_COMIC_PARTICIPANT_MESSAGE_ID, { title: '人物外观参考', content: PROMPT_LLM_PARTICIPANT_TOKEN });
-    const customized = { ...legacy, content: `画风参考：\n${PROMPT_LLM_PARTICIPANT_TOKEN}` };
-    const old = { ...preset('旧预设', [legacy]), presets: [...preset('旧预设', [legacy]).presets, ...preset('已自定义', [customized]).presets] };
-    const migrated = removeLegacyDefaultComicParticipant(old);
-    expect(migrated.presets[0].messages).toEqual([]);
-    expect(migrated.presets[1].messages).toEqual([customized]);
-    expect(old.presets[0].messages).toEqual([legacy]);
+  it('漫画条件关闭时能匹配普通请求，包括没有显式模式值的旧请求', () => {
+    const entry = message('ordinary', { triggerMatchMode: 'all_match', triggerComicMode: false });
+    expect(shouldSendPromptLlmMessage(entry, normalComfyUI)).toBe(true);
+    expect(shouldSendPromptLlmMessage(entry, comicComfyUI)).toBe(false);
+  });
+
+  it('同一个预设的共用条目照常发送，漫画和旧单图的输出规则互不混入', async () => {
+    const direction = DEFAULT_COMIC_PROMPT_ENTRIES[0];
+    const shared = preset('shared', [
+      message(DEFAULT_PROMPT_LLM_PARTICIPANT_MESSAGE_ID, { content: PROMPT_LLM_PARTICIPANT_TOKEN }),
+      message(DEFAULT_PROMPT_LLM_OUTPUT_FORMAT_ID, { content: '单图格式' }),
+      direction,
+    ]);
+    const runtime = { historyContent: '整楼', participantContent: '人物参考', focusParagraphContent: '片段', specialRequestContent: '' };
+    expect((await buildPromptLlmOrderedPrompts(shared, runtime, normalComfyUI)).map(item => item.content)).toEqual(['人物参考', '单图格式']);
+    expect((await buildPromptLlmOrderedPrompts(shared, runtime, comicComfyUI)).map(item => item.content)).toEqual(['人物参考', direction.content]);
+  });
+
+  it('迁移旧预设时不切换共享激活项，更新未改动的分镜文字并保留自定义条目', () => {
+    const starter = message('common-reference');
+    const shared = preset('当前选中', [starter]);
+    shared.presets.unshift(...preset(DEFAULT_PROMPT_LLM_PRESET_ID, [message('默认条目')]).presets);
+    const legacyDirection = { ...DEFAULT_COMIC_PROMPT_ENTRIES[0], id: 'legacy-clone', content: LEGACY_DEFAULT_COMIC_DIRECTION };
+    const legacyParticipants = message(LEGACY_COMIC_PARTICIPANT_MESSAGE_ID, { title: '人物外观参考', content: PROMPT_LLM_PARTICIPANT_TOKEN });
+    const custom = message('extra', { content: '保留自定义镜头规则', enabled: false });
+    const legacy = preset('旧漫画预设', [legacyDirection, legacyParticipants, custom]);
+    const upgraded = mergeLegacyComicPromptPresets(shared, legacy);
+    expect(upgraded.activePresetId).toBe(shared.activePresetId);
+    expect(upgraded.presets[0].messages.slice(-2)).toEqual(DEFAULT_COMIC_PROMPT_ENTRIES);
+    const contents = getActivePromptLlmPreset(upgraded).messages;
+    expect(contents[0]).toEqual(starter);
+    expect(contents[1]).toMatchObject(DEFAULT_COMIC_PROMPT_ENTRIES[0]);
+    expect(contents[2]).toMatchObject({ ...custom, triggerMatchMode: 'all_match', triggerImageSources: ['comfyui'], triggerComicMode: true });
+    expect(getActivePromptLlmPreset(shared).messages).toEqual([starter]);
+    expect(mergeLegacyComicPromptPresets(upgraded, legacy)).toEqual(upgraded);
   });
 });

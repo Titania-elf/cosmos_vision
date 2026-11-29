@@ -268,7 +268,8 @@ export interface CosmosVisionSettings {
   promptLlm: PromptLlmSettings;
   promptLlmMessagePresets: PromptLlmMessagePresetSettings;
   comic: ComicSettings;
-  comicPromptLlmMessagePresets: PromptLlmMessagePresetSettings;
+  /** 已迁移的旧独立漫画预设仅保留作备份，不参与请求。 */
+  comicPromptLlmMessagePresets?: PromptLlmMessagePresetSettings;
   promptProfiles: PromptProfilesSettings;
   npcLibrary: NpcLibrarySettings;
   randomPresetPools: RandomPresetPoolSettings;

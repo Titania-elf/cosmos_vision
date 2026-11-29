@@ -297,7 +297,7 @@ export interface PromptLlmMessage {
   content: string;
   /** 是否启用该条目 */
   enabled?: boolean;
-  /** 在选段预设中显式设置是否也供画漫画继承。 */
+  /** 旧版漫画继承设置；仅为没有显式漫画条件的旧条目保留兼容。 */
   useInComic?: boolean;
   /** 运行时触发匹配模式 */
   triggerMatchMode?: PromptLlmMessageTriggerMatchMode;
@@ -307,6 +307,8 @@ export interface PromptLlmMessage {
   triggerModels?: string[];
   /** 生图来源触发列表,空列表表示该维度不参与 */
   triggerImageSources?: PromptLlmMessageTriggerImageSource[];
+  /** true 匹配漫画请求，false 匹配非漫画请求；缺省时不限制。 */
+  triggerComicMode?: boolean;
   /** 外部来源引用,仅来源型条目使用 */
   reference?: PromptWorldbookSourceReference;
 }

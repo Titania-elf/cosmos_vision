@@ -143,17 +143,6 @@
         <PromptLlmTriggerEditor v-model="editorDraft" />
       </Fluid>
 
-      <div v-if="!props.comic" class="cv-field-control">
-        <label class="cv-field-inline">
-          <span>画漫画时也使用</span>
-          <ToggleSwitch
-            :model-value="isPromptLlmMessageSharedWithComic(editorDraft)"
-            @update:model-value="value => updateDraftField('useInComic', value)"
-          />
-        </label>
-        <div class="cv-field-hint">漫画会继承当前选段预设。仅用于单图或 Tag 输出的条目请关闭此选项。</div>
-      </div>
-
       <div class="cv-field">
         <div class="cv-field-header">
           <span>{{ getEditorContentLabel(editorDraft) }}</span>
@@ -166,7 +155,7 @@
             />
             <Popover ref="macroPopover" :base-z-index="MACRO_POPOVER_BASE_Z_INDEX" :pt="MACRO_POPOVER_PT">
               <CvMiniButton
-                v-for="option in messageTokenOptions"
+                v-for="option in PROMPT_LLM_TOKEN_OPTIONS"
                 :key="option.token"
                 :label="option.label"
                 class="cv-macro-button-root cv-macro-option-button"
@@ -216,7 +205,6 @@
 
 <script setup lang="ts">
 import Popover from 'primevue/popover';
-import { isPromptLlmMessageSharedWithComic } from '@/constants/comic';
 import { requestConfirmation, type ShowConfirm } from '@/panel/confirm-action';
 import PromptVariablePickerDialog from '@/panel/components/PromptVariablePickerDialog.vue';
 import {
@@ -233,7 +221,6 @@ import PromptLlmTriggerEditor from '@/panel/components/PromptLlmTriggerEditor.vu
 import CvMiniButton from '@/panel/components/CvMiniButton.vue';
 import CvMiniToggleSwitch from '@/panel/components/CvMiniToggleSwitch.vue';
 import {
-  COMIC_PROMPT_TOKEN_OPTIONS,
   MACRO_POPOVER_BASE_Z_INDEX,
   MACRO_POPOVER_PT,
   type MacroPopoverInstance,
@@ -290,9 +277,7 @@ const ROLE_OPTIONS = [
   { label: ROLE_LABELS.assistant, value: 'assistant' },
 ];
 
-const props = defineProps<{ comic?: boolean }>();
 const messages = defineModel<PromptLlmMessage[]>({ required: true });
-const messageTokenOptions = computed(() => props.comic ? COMIC_PROMPT_TOKEN_OPTIONS : PROMPT_LLM_TOKEN_OPTIONS);
 const showConfirm = inject<ShowConfirm>('showConfirm');
 const entryList = ref<InstanceType<typeof PromptEntryList> | null>(null);
 const entryStatusMap = ref<Record<string, ResolvedPromptSourceEntry>>({});

@@ -94,6 +94,7 @@ export function buildSavedPromptLlmMessage(
     triggerKeywordGroups: draft.triggerKeywordGroups,
     triggerModels: draft.triggerModels,
     triggerImageSources: draft.triggerImageSources,
+    ...(draft.triggerComicMode === undefined ? {} : { triggerComicMode: draft.triggerComicMode }),
   });
 }
 
