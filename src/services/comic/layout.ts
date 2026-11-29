@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { isComicPageCount, MAX_COMIC_PAGES } from '@/constants/comic';
+import { MOSS_NATIVE_LAYOUT_COORD_SPACE, MOSS_NORMALIZED_CANVAS_SIZE } from '@/services/comfyui/moss-layout';
 import { selectFinalPromptOutput } from '@/services/image-composition';
 
 const description = (max: number) => z.string().min(1).max(max).refine(value => Boolean(value.trim()));
@@ -49,8 +50,9 @@ const PANEL_POSITIONS: Record<number, string[]> = {
 };
 
 /** 独立于选段的 TAG 提取规则，每轮一次性计划准确的页数。 */
-export function buildComicOutputContract(pageCount: number, canvas: ComicCanvas): string {
-  return `只返回一份合法 JSON，可用 <output> 包裹。pages 按阅读顺序排列，必须恰好有 ${pageCount} 项。画布 ${canvas.width}×${canvas.height}，每一项将独立生成一张图片。
+export function buildComicOutputContract(pageCount: number, canvas?: ComicCanvas): string {
+  const canvasDescription = canvas ? `画布 ${canvas.width}×${canvas.height}` : '画布尺寸由 MOSS 工作流提供';
+  return `只返回一份合法 JSON，可用 <output> 包裹。pages 按阅读顺序排列，必须恰好有 ${pageCount} 项。${canvasDescription}，每一项将独立生成一张图片。
 基于本楼完整正文规划全部页。每一页都要承接上一页的剧情和人物状态，不使用「同上」代替画面细节。继承的条目用于补充人物、背景和风格；若含与漫画冲突的单图任务或 Tag 输出约定，以本条的漫画任务和 JSON 结构为准。
 结构示例（仅说明字段，不能借用示例剧情、文字或页数）：
 {"style":"Warm watercolor comic, fine ink outlines","characters":[{"id":"rider","appearance":"Short black hair, round glasses"}],"pages":[{"panels":[{"scene":"At dusk, the rider stands beside a bicycle and looks back.","cast":[{"id":"rider","state":"Yellow raincoat, holding a blue umbrella"}],"lettering":[{"kind":"speech","speaker":"rider","text":"等等！"}]}]}]}
@@ -59,7 +61,7 @@ lettering 按格内阅读顺序列出最多两条必要的短原文。无字时�
 }
 
 /** 全部页通过校验并编译完成后，调用方才允许排队。 */
-export function compileComicPrompts(rawText: string, story: string, pageCount: number, canvas: ComicCanvas): string[] {
+export function compileComicPrompts(rawText: string, story: string, pageCount: number, canvas?: ComicCanvas): string[] {
   if (!isComicPageCount(pageCount)) throw new Error(`漫画张数必须为 1–${MAX_COMIC_PAGES} 的整数`);
   const plan = readComicPlan(rawText);
   if (plan.pages.length !== pageCount) {
@@ -116,13 +118,15 @@ function compileMossPage(
   panels: readonly Panel[],
   style: string,
   characters: ReadonlyMap<string, string>,
-  canvas: ComicCanvas,
+  canvas?: ComicCanvas,
 ): string {
+  // 1000×1000 只是相对坐标的刻度，不是目标出图分辨率。
+  const layoutSpace = canvas ?? { width: MOSS_NORMALIZED_CANVAS_SIZE, height: MOSS_NORMALIZED_CANVAS_SIZE };
   const items: MossLayoutItem[] = [];
   const positions = PANEL_POSITIONS[panels.length];
   const grid = PANEL_GRIDS[panels.length];
   panels.forEach((panel, index) => {
-    const box = getPanelBox(grid[index], canvas);
+    const box = getPanelBox(grid[index], layoutSpace);
     const position = positions[index];
     const cast = panel.cast.map(({ id, state }) => `${id}: ${characters.get(id)}; ${state}`).join('. ');
     items.push({
@@ -148,7 +152,7 @@ function compileMossPage(
       caption: `${style}\nOne complete comic page, exactly ${panels.length} framed panel(s): ${positions.join(', ')}. Read left to right, then top to bottom. Clean white gutters and no lettering outside the specified balloons or narration boxes.`,
     },
     items,
-    bbox_coord_space: 'abs_centralized',
+    bbox_coord_space: canvas ? 'abs_centralized' : MOSS_NATIVE_LAYOUT_COORD_SPACE,
     bbox_format: 'yxyx',
   });
 }
@@ -166,7 +170,9 @@ function getLetteringBox([left, top, right, bottom]: Box, index: number, count: 
   return [left + index * slot + pad, top + height * 0.07, left + (index + 1) * slot - pad, top + height * 0.36];
 }
 
-/** MOSS 使用以画布中心为原点的绝对像素 [y_min,x_min,y_max,x_max]。 */
-function toMossBox([left, top, right, bottom]: Box, { width, height }: ComicCanvas): Box {
+/** 原生节点接收左上角原点的相对坐标；直传 JSON 用画布中心原点的绝对像素。 */
+function toMossBox([left, top, right, bottom]: Box, canvas?: ComicCanvas): Box {
+  if (!canvas) return [top, left, bottom, right];
+  const { width, height } = canvas;
   return [Math.floor(top) - height / 2, Math.floor(left) - width / 2, Math.ceil(bottom) - height / 2, Math.ceil(right) - width / 2];
 }

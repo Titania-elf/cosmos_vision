@@ -10,14 +10,15 @@ import { readPromptBindings, validateImageBindings, validateImageOutput, validat
 import { readMossWorkflowPromptRoute } from '@/services/comfyui/moss-layout';
 import { normalizeComfyUIUrl, parseComfyUIWorkflow } from '@/services/comfyui/parse';
 import { listResolutionTargets, type ResolutionTarget } from '@/services/comfyui/resolution-combos';
+import type { ComfyUIWorkflow } from '@/services/comfyui/types';
 import type { ComicCanvas } from './layout';
 
-export interface ComicWorkflow {
-  comfyui: ComfyUISettings;
-  canvas: ComicCanvas;
-  /** 这张图的 LoRA 注入、触发词和 Layout 均由工作流节点处理。 */
-  hasMossPromptRoute: boolean;
-}
+export type ComicWorkflow = { comfyui: ComfyUISettings } & (
+  | { layoutMode: 'native' }
+  | { layoutMode: 'absolute'; canvas: ComicCanvas }
+);
+
+type ComicCanvasSource = { mode: 'native' } | { mode: 'absolute'; targets: ResolutionTarget[] };
 
 /** 只允许显式选择 MOSS 工作流，不在绑定失败时回退到普通工作流。 */
 export function listComicWorkflowPresets(settings: ComfyUISettings): ComfyUIWorkflowPreset[] {
@@ -26,10 +27,18 @@ export function listComicWorkflowPresets(settings: ComfyUISettings): ComfyUIWork
   );
 }
 
-export function listComicCanvasTargets(workflowJson: string): ResolutionTarget[] {
-  return listResolutionTargets(parseComfyUIWorkflow(workflowJson)).filter(target =>
-    [target.width, target.height].every(size => Number.isInteger(size) && size >= 16 && size % 16 === 0),
-  );
+export function describeComicWorkflowCanvas(workflowJson: string): ComicCanvasSource {
+  return readComicCanvasSource(parseComfyUIWorkflow(workflowJson));
+}
+
+function readComicCanvasSource(workflow: ComfyUIWorkflow): ComicCanvasSource {
+  if (readMossWorkflowPromptRoute(workflow)) return { mode: 'native' };
+  return {
+    mode: 'absolute',
+    targets: listResolutionTargets(workflow).filter(target =>
+      [target.width, target.height].every(size => Number.isInteger(size) && size >= 16 && size % 16 === 0),
+    ),
+  };
 }
 
 /** 校验静态配置、冻结本轮工作流；不在排队期间读取面板活跃工作流。 */
@@ -45,7 +54,15 @@ export function resolveComicWorkflow(settings: Pick<CosmosVisionSettings, 'comic
   if (bindingError) throw new Error(`漫画工作流配置有误：${bindingError}`);
   if (validateImageOutput(workflow)) throw new Error('请在已绑定的 MOSS 工作流中指定有效的图片结果节点');
 
-  const candidates = listComicCanvasTargets(preset.workflowJson);
+  const canvasSource = readComicCanvasSource(workflow);
+  const comfyui = _.cloneDeep({
+    ...settings.comfyui,
+    workflowPresets: { activePresetId: preset.id, presets: [preset] },
+  });
+  // 原生节点在 ComfyUI 执行时拿到真实宽高，不用在这里推断尺寸或读取旧的画布选择。
+  if (canvasSource.mode === 'native') return { comfyui, layoutMode: 'native' };
+
+  const candidates = canvasSource.targets;
   const { resolutionTargetKey } = settings.comic;
   const target = resolutionTargetKey
     ? candidates.find(candidate => candidate.key === resolutionTargetKey)
@@ -53,21 +70,15 @@ export function resolveComicWorkflow(settings: Pick<CosmosVisionSettings, 'comic
   if (!target) {
     throw new Error(candidates.length
       ? '请在「画漫画」预设页重新选择生成画布的尺寸节点'
-      : '漫画工作流缺少可读取的画布宽高（都需要是 16 的正整数倍）');
+      : '当前漫画工作流直接接收 Layout JSON，需要可静态读取的画布宽高（16 的正整数倍）');
   }
-  const comfyui = _.cloneDeep(settings.comfyui);
-  comfyui.workflowPresets = { activePresetId: preset.id, presets: [_.cloneDeep(preset)] };
-  return {
-    comfyui,
-    canvas: { width: target.width, height: target.height },
-    hasMossPromptRoute: Boolean(readMossWorkflowPromptRoute(workflow)),
-  };
+  return { comfyui, layoutMode: 'absolute', canvas: { width: target.width, height: target.height } };
 }
 
 /** 有原生 Layout 拼接链时启用节点绑定的 LoRA 组；自定义普通绑定仍直传 JSON。 */
 export function generateComicPage(workflow: ComicWorkflow, positivePrompt: string): Promise<Blob> {
   return generateComfyUIImageFromPrompts(workflow.comfyui, { positivePrompt, negativePrompt: '' }, {
-    ...(workflow.hasMossPromptRoute ? {} : { loraNodes: [] }),
+    ...(workflow.layoutMode === 'native' ? {} : { loraNodes: [] }),
     loraTriggerWords: [],
   });
 }

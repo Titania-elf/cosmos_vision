@@ -47,7 +47,8 @@ export async function planComicPages(
     comicStoryContent: story,
     comicPageCountContent: String(pageCount),
   }, triggerContext);
-  messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount, workflow.canvas) });
+  const canvas = workflow.layoutMode === 'absolute' ? workflow.canvas : undefined;
+  messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount, canvas) });
   if (!messages.some(message => message.role === 'user' && message.content.includes(story))) {
     messages.push({ role: 'user', content: `画成 ${pageCount} 页的本楼剧情素材：\n\n${story}` });
   }
@@ -55,5 +56,5 @@ export async function planComicPages(
   const result = await requestPromptLlmWithAccounts(helper, promptLlm, { singleAttempt: true }, async account =>
     buildGenerateRawMessagesRequest(messages, buildCustomApi(account), undefined, account?.shouldStream),
   );
-  return compileComicPrompts(result.rawText, story, pageCount, workflow.canvas);
+  return compileComicPrompts(result.rawText, story, pageCount, canvas);
 }

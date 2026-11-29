@@ -106,7 +106,8 @@ const CHAT_EVENTS = [
   event_types.GENERATION_ENDED,
   event_types.GENERATION_STOPPED,
 ];
-const { settings } = useSettingsStore();
+// 和普通楼层生图一致，只使用已经应用的配置，不读取弹窗草稿。
+const { savedSettings: settings } = useSettingsStore();
 const floors = shallowRef<ComicFloorMount[]>([]);
 const batches = shallowRef<ReturnType<typeof readSavedComicBatches>>([]);
 const dialogFloor = shallowRef<ComicFloorMount | null>(null);

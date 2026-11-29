@@ -4,6 +4,10 @@ import { isLinkRef } from '@/services/comfyui/link';
 import { readNodeMeta } from '@/services/comfyui/meta';
 import type { ComfyUIWorkflow, ComfyUIWorkflowNode } from '@/services/comfyui/types';
 
+/** 浏览器交给原生 MOSS 组装节点的内部相对坐标，不是最终模型提示词格式。 */
+export const MOSS_NATIVE_LAYOUT_COORD_SPACE = 'cv_normalized_1000';
+export const MOSS_NORMALIZED_CANVAS_SIZE = 1000;
+
 const mossLayoutSchema = z.object({
   summary: z.object({ caption: z.string() }),
   items: z.array(z.object({
@@ -13,7 +17,7 @@ const mossLayoutSchema = z.object({
     palette: z.array(z.string()).optional(),
     bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
   })),
-  bbox_coord_space: z.literal('abs_centralized'),
+  bbox_coord_space: z.enum(['abs_centralized', MOSS_NATIVE_LAYOUT_COORD_SPACE]),
   bbox_format: z.literal('yxyx'),
 });
 
@@ -45,22 +49,31 @@ export function applyMossWorkflowLayout(
   const layout = readMossLayout(positivePrompt);
   if (!layout) return; // 普通自然语言保持原样，空框时原生节点也会直通。
 
-  const width = readCanvasDimension(workflow, route.layoutNode.inputs.width);
-  const height = readCanvasDimension(workflow, route.layoutNode.inputs.height);
+  const canvas = layout.bbox_coord_space === 'abs_centralized'
+    ? {
+        width: readCanvasDimension(workflow, route.layoutNode.inputs.width),
+        height: readCanvasDimension(workflow, route.layoutNode.inputs.height),
+      }
+    : null;
   const characterBoxes: number[] = [];
   const elements = layout.items.map((item, index) => {
     if (item.label === 'character') characterBoxes.push(index + 1);
     const [top, left, bottom, right] = item.bbox;
-    if (top < -height / 2 || bottom > height / 2 || left < -width / 2 || right > width / 2 || top >= bottom || left >= right) {
+    // 内部相对坐标可以直接交给原生节点，宽高由 ComfyUI 执行工作流时提供。
+    const bbox = canvas
+      ? [toNormalized(top, canvas.height), toNormalized(left, canvas.width),
+          toNormalized(bottom, canvas.height), toNormalized(right, canvas.width)]
+      : item.bbox;
+    const [y0, x0, y1, x1] = bbox;
+    if (y0 < 0 || x0 < 0 || y1 > MOSS_NORMALIZED_CANVAS_SIZE || x1 > MOSS_NORMALIZED_CANVAS_SIZE || y0 >= y1 || x0 >= x1) {
       throw new Error(`MOSS Layout 第 ${index + 1} 个框超出当前画布或尺寸无效`);
     }
-    // 原生节点从左上角归一化的 0–1000 坐标还原像素。
     return {
       type: item.label === 'text' ? 'text' : 'object',
       desc: item.caption,
       ...(item.label === 'text' ? { text: item.text ?? '' } : {}),
       ...(item.palette ? { color_palette: item.palette } : {}),
-      bbox: [toNormalized(top, height), toNormalized(left, width), toNormalized(bottom, height), toNormalized(right, width)],
+      bbox,
     };
   });
   route.concatNode.inputs.string_b = layout.summary.caption;
@@ -91,5 +104,5 @@ function readCanvasDimension(workflow: ComfyUIWorkflow, input: unknown): number 
 }
 
 function toNormalized(centeredPixel: number, size: number): number {
-  return ((centeredPixel + size / 2) * 1000) / size;
+  return ((centeredPixel + size / 2) * MOSS_NORMALIZED_CANVAS_SIZE) / size;
 }

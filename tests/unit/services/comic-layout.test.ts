@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { isComicPageCount } from '@/constants/comic';
 import { compileComicPrompts } from '@/services/comic/layout';
+import { MOSS_NATIVE_LAYOUT_COORD_SPACE } from '@/services/comfyui/moss-layout';
 
 const canvas = { width: 1024, height: 1536 };
 const story = '林走到门边说：「别急，\n等我！」门后的灯亮了。';
@@ -43,6 +44,14 @@ describe('漫画规划和 MOSS Layout', () => {
     expect(multi.items[0].caption).toContain('Short black hair');
     expect(multi.items[2].caption).toContain('Bottom wide panel');
     expect(prompts.every(prompt => !prompt.includes('<output>'))).toBe(true);
+  });
+
+  it('原生布局无需知道实际像素尺寸，先编译出画布相对坐标', () => {
+    const [first] = compileComicPrompts(wrappedPlan(), story, 2);
+    const page = JSON.parse(first);
+    expect(page.bbox_coord_space).toBe(MOSS_NATIVE_LAYOUT_COORD_SPACE);
+    expect(page.items[0].bbox).toEqual([12, 12, 988, 988]);
+    expect(page.items[1].text).toBe('别急，\n等我！');
   });
 
   it('任意一页不符合原文时，整批不出提示词', () => {
