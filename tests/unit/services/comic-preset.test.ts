@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_COMIC_DIRECTION,
+  DEFAULT_COMIC_OUTPUT_FORMAT,
   DEFAULT_COMIC_OUTPUT_FORMAT_MESSAGE,
   DEFAULT_COMIC_PROMPT_ENTRIES,
   isComicOutputFormatMessage,
   LEGACY_COMIC_PARTICIPANT_MESSAGE_ID,
   LEGACY_DEFAULT_COMIC_DIRECTION,
+  PREVIOUS_COMIC_OUTPUT_FORMAT,
   PREVIOUS_SHARED_COMIC_DIRECTION,
 } from '@/constants/comic-prompt';
 import defaultPresets, {
@@ -21,7 +23,7 @@ import defaultPresets, {
 import { PROMPT_LLM_PARTICIPANT_TOKEN } from '@/constants/prompt-llm-tokens';
 import type { PromptLlmMessage, PromptLlmMessagePresetSettings } from '@/constants/prompt-llm';
 import { mergeLegacyComicPromptPresets, migrateComicOutputFormatPresets } from '@/services/comic/preset';
-import { getActivePromptLlmPreset } from '@/services/prompt-llm/message-preset';
+import { getActivePromptLlmPreset, normalizePromptLlmMessagePresets } from '@/services/prompt-llm/message-preset';
 import { shouldSendPromptLlmMessage } from '@/services/prompt-llm/message-trigger';
 import { buildPromptLlmOrderedPrompts } from '@/services/prompt-llm/runtime-request';
 
@@ -117,6 +119,23 @@ describe('共享预设的漫画条目', () => {
     const resolved = await buildPromptLlmOrderedPrompts(preset('shared', [clonedFormat]), runtime, comicComfyUI, track);
     expect(resolved.map(entry => entry.content)).toEqual(['请返回 3 页。']);
     expect(included.some(isComicOutputFormatMessage)).toBe(true);
+  });
+
+  it('只更新旧版内置输出格式正文，保留条目的设置和自定义文本', () => {
+    const stock = {
+      ...DEFAULT_COMIC_OUTPUT_FORMAT_MESSAGE,
+      id: 'cloned-stock-format',
+      title: '我的格式副本',
+      enabled: false,
+      content: PREVIOUS_COMIC_OUTPUT_FORMAT,
+    };
+    const custom = { ...stock, id: 'custom-format', content: '我的输出格式' };
+    const normalized = normalizePromptLlmMessagePresets(preset('shared', [stock, custom]));
+    const messages = getActivePromptLlmPreset(normalized).messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toMatchObject({ ...stock, content: DEFAULT_COMIC_OUTPUT_FORMAT });
+    expect(messages[0].content).toContain('"four_bottom_wide"');
+    expect(messages[1]).toMatchObject(custom);
   });
 
   it('按顺序补入格式条目，更新未改动的共享分镜正文而不覆盖自定义条目', () => {

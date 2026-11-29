@@ -1,3 +1,4 @@
+import { COMIC_PAGE_LAYOUT_OPTIONS } from '@/constants/comic-page-layouts';
 import type { PromptLlmMessage } from '@/constants/prompt-llm';
 
 export const COMIC_STORY_TOKEN = '{{comic_story}}';
@@ -24,9 +25,13 @@ export const PREVIOUS_SHARED_COMIC_DIRECTION = `${COMIC_DIRECTION_INTRO}统一�
 export const DEFAULT_COMIC_DIRECTION = `${COMIC_DIRECTION_INTRO}保持人物外观一致；人物资料只补画面，不补写剧情。\n${COMIC_DIRECTION_RULES}`;
 export const DEFAULT_COMIC_STORY = `将以下完整回复画成 ${COMIC_PAGE_COUNT_TOKEN} 页连续漫画。\n\n<comic_story>\n${COMIC_STORY_TOKEN}\n</comic_story>`;
 
-export const DEFAULT_COMIC_OUTPUT_FORMAT = `只输出一个合法 JSON 对象，用 <output> 和 </output> 包裹，不加 Markdown 围栏、解释或推理过程。顶层只包含 characters 和 pages；如遇普通单图或 Tag 格式约定，以本条为准。
+const COMIC_PAGE_LAYOUT_RULE = `- layout：每个 pages 元素先确定格数，再从下列对应选项中填写一个版式名。需要突出一个瞬间时，把它放在大格；不要为了套版式增加格数。panels 按版式从上到下、同排从左到右填写。
+${COMIC_PAGE_LAYOUT_OPTIONS}`;
+
+function buildDefaultComicOutputFormat(includePageLayout: boolean): string {
+  return `只输出一个合法 JSON 对象，用 <output> 和 </output> 包裹，不加 Markdown 围栏、解释或推理过程。顶层只包含 characters 和 pages；如遇普通单图或 Tag 格式约定，以本条为准。
 - characters：角色的统一外观，每人填写唯一 id 和 appearance。id 使用 1–32 个小写英文字母、数字、下划线或连字符。没有人物时填 []。
-- pages：按阅读顺序返回恰好 ${COMIC_PAGE_COUNT_TOKEN} 页，每页独立生成一张图片。
+- pages：按阅读顺序返回恰好 ${COMIC_PAGE_COUNT_TOKEN} 页，每页独立生成一张图片。${includePageLayout ? `\n${COMIC_PAGE_LAYOUT_RULE}` : ''}
 - panels：每页 1–4 格，按从左到右、从上到下的阅读顺序排列。每格填写 scene、cast、lettering。
   - scene：本格可见的场景、镜头与动作，不重复台词。
   - cast：本格入镜人物。id 必须引用 characters，state 只写本格可见的服装、道具与状态。不需要引用人物外观时填 []。
@@ -35,7 +40,7 @@ export const DEFAULT_COMIC_OUTPUT_FORMAT = `只输出一个合法 JSON 对象，
 <output>
 {
   "characters": [{ "id": "lin", "appearance": "Short black hair and round glasses" }],
-  "pages": [{
+  "pages": [{${includePageLayout ? '\n    "layout": "single",' : ''}
     "panels": [{
       "scene": "At dusk, Lin pauses in a doorway and looks back.",
       "cast": [{ "id": "lin", "state": "Yellow raincoat, holding a brass key" }],
@@ -44,6 +49,11 @@ export const DEFAULT_COMIC_OUTPUT_FORMAT = `只输出一个合法 JSON 对象，
   }]
 }
 </output>`;
+}
+
+/** 用于识别未编辑过的旧版格式正文。 */
+export const PREVIOUS_COMIC_OUTPUT_FORMAT = buildDefaultComicOutputFormat(false);
+export const DEFAULT_COMIC_OUTPUT_FORMAT = buildDefaultComicOutputFormat(true);
 
 export function withComicPromptConditions(message: PromptLlmMessage): PromptLlmMessage {
   return { ...message, triggerMatchMode: 'all_match', triggerImageSources: ['comfyui'], triggerComicMode: true };

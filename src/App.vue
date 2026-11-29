@@ -93,13 +93,19 @@
     >
       <!-- Speed Dial 菜单 -->
       <Transition name="cv-speed-dial-menu">
-        <div v-if="speedDialOpen" class="cv-speed-dial-menu">
+        <div v-if="speedDialOpen" class="cv-speed-dial-menu" :class="{ 'cv-speed-dial-menu--above': fabMenuAbove }">
           <button type="button" aria-label="打开设置" @pointerdown.stop @click="openSettings">
             <i class="fa-solid fa-gear" />
           </button>
           <button type="button" aria-label="打开 LLM 请求监视" @pointerdown.stop @click="openLlmInspector">
             <i class="fa-solid fa-comments" />
             <span v-if="hasRunningLlmSession" class="cv-fab-menu-dot" aria-hidden="true" />
+          </button>
+          <button type="button" class="cv-speed-dial-comic" aria-label="画漫画" title="画漫画" @pointerdown.stop @click="openComicWorkspace">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="3.5" width="16" height="17" rx="3" />
+              <path d="M4 10.5h16m-9 0v10" />
+            </svg>
           </button>
         </div>
       </Transition>
@@ -139,7 +145,7 @@
   </Teleport>
   <!-- 短码 / 临时画廊：Teleport 到聊天内 cv-render -->
   <InlineGalleryRuntimeHost />
-  <ComicRuntimeHost />
+  <ComicRuntimeHost v-model:open="comicWorkspaceOpen" />
   <!-- LLM 请求监视弹窗：由悬浮球次级菜单打开，实时查看内联生图的指令与模型响应 -->
   <LlmInspectorDrawer v-model:open="llmInspectorOpen" />
 </template>
@@ -233,6 +239,7 @@ const speedDialOpen = ref(false);
 
 /** LLM 请求监视弹窗开合状态 */
 const llmInspectorOpen = ref(false);
+const comicWorkspaceOpen = ref(false);
 /** 是否存在进行中的 LLM 会话（次级菜单红点提示） */
 const { hasRunningSession: hasRunningLlmSession } = storeToRefs(useLlmInspectorStore());
 
@@ -244,6 +251,12 @@ function openLlmInspector(): void {
   speedDialOpen.value = false;
   exitSelectionMode();
   llmInspectorOpen.value = true;
+}
+
+function openComicWorkspace(): void {
+  speedDialOpen.value = false;
+  exitSelectionMode();
+  comicWorkspaceOpen.value = true;
 }
 
 const settingsStore = useSettingsStore();
@@ -370,6 +383,7 @@ onClickOutside(fabEl, handleSpeedDialOutsideClick);
 
 /** 窗口尺寸变化时将悬浮球夹回视口内 */
 const { width: winW, height: winH } = useWindowSize();
+const fabMenuAbove = computed(() => y.value + (fabEl.value?.offsetHeight ?? 0) / 2 > winH.value / 2);
 watch([winW, winH], ([w, h]) => {
   const el = fabEl.value;
   if (!el) return;

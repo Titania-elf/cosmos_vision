@@ -12,7 +12,13 @@ import type { PromptLlmMessage, PromptLlmMessagePreset, PromptLlmMessagePresetSe
 import { resolvePromptLlmSourceMessage } from '@/services/prompt-llm/message-source';
 import { withPromptLlmMessageTriggerDefaults } from '@/services/prompt-llm/message-trigger';
 import { PROMPT_LLM_COMPOSITION_TOKEN } from '@/constants/image-composition';
-import { COMIC_PAGE_COUNT_TOKEN, COMIC_STORY_TOKEN } from '@/constants/comic';
+import {
+  COMIC_PAGE_COUNT_TOKEN,
+  COMIC_STORY_TOKEN,
+  DEFAULT_COMIC_OUTPUT_FORMAT,
+  isComicOutputFormatMessage,
+  PREVIOUS_COMIC_OUTPUT_FORMAT,
+} from '@/constants/comic-prompt';
 
 /** LLM 运行时替换内容 */
 export interface PromptLlmRuntimeContent {
@@ -129,7 +135,13 @@ function normalizePromptLlmPreset(preset: PromptLlmMessagePreset): PromptLlmMess
  * @returns 带默认字段与迁移内容的消息
  */
 function normalizePromptLlmMessage(message: PromptLlmMessage): PromptLlmMessage {
-  return migrateLegacyRuntimeMessage(withPromptLlmMessageTriggerDefaults({ ...message }));
+  const normalized = migrateLegacyRuntimeMessage(withPromptLlmMessageTriggerDefaults({ ...message }));
+  // 只替换未编辑的旧版漫画输出格式正文，不增加条目或改动其角色和触发条件。
+  if (!normalized.reference && isComicOutputFormatMessage(normalized)
+    && normalized.content.trim() === PREVIOUS_COMIC_OUTPUT_FORMAT) {
+    return { ...normalized, content: DEFAULT_COMIC_OUTPUT_FORMAT };
+  }
+  return normalized;
 }
 
 /**

@@ -48,6 +48,7 @@ export async function requestComicPlan(
     },
   }) : { historyContent: '', imageSource: 'comfyui' as const, modelIds: [] };
   let hasOutputFormat = false;
+  // 楼层正文由已启用的预设条目提供，不再额外追加 user 消息。
   const messages = await buildPromptLlmOrderedPrompts(promptLlmMessagePresets, {
     ...context,
     historyContent: story,
@@ -58,9 +59,6 @@ export async function requestComicPlan(
     if (isComicOutputFormatMessage(message)) hasOutputFormat = true;
   });
   if (!hasOutputFormat) messages.unshift({ role: 'system', content: buildComicOutputContract(pageCount) });
-  if (!messages.some(message => message.role === 'user' && message.content.includes(story))) {
-    messages.push({ role: 'user', content: `画成 ${pageCount} 页的本楼剧情素材：\n\n${story}` });
-  }
   ensureSourceStillAvailable();
   const result = await requestPromptLlmWithAccounts(helper, promptLlm, { singleAttempt: true }, async account =>
     buildGenerateRawMessagesRequest(messages, buildCustomApi(account), undefined, account?.shouldStream),

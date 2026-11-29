@@ -62,6 +62,38 @@ describe('漫画规划和 MOSS Layout', () => {
     expect(prompts[1]).not.toContain('bbox_coord_space');
   });
 
+  it('每页可独立选版式，绝对坐标、相对坐标和自然语言沿用同一格序', () => {
+    const framed = parseComicPlan(wrappedPlan({
+      ...plan,
+      pages: [
+        { layout: 'four_bottom_wide', panels: [lamp, lamp, lamp, firstPanel] },
+        { layout: 'four_top_wide', panels: [firstPanel, lamp, lamp, lamp] },
+      ],
+    }), story, 2);
+    const [bottom] = compileComicPrompts(framed, { layoutMode: 'absolute', canvas }).map(prompt => JSON.parse(prompt));
+    expect(bottom.items.map((item: { label: string }) => item.label)).toEqual(['object', 'object', 'object', 'object', 'text']);
+    expect(bottom.items[1].caption).toContain('Small top-center panel');
+    expect(bottom.items[3].bbox).toEqual([-173, -500, 756, 500]);
+    expect(bottom.items[4]).toMatchObject({ text: '别急，\n等我！', caption: expect.stringContaining('Large bottom full-width panel') });
+
+    const [, top] = compileComicPrompts(framed, { layoutMode: 'native' }).map(prompt => JSON.parse(prompt));
+    expect(top.items[0]).toMatchObject({ bbox: [12, 12, 608, 988], caption: expect.stringContaining('Large top full-width panel') });
+    expect(top.items[2].caption).toContain('Small bottom-left panel');
+
+    const [caption] = compileComicPrompts(framed, { layoutMode: 'caption' });
+    expect(caption).toContain('Large bottom full-width panel: Lin reaches for the door.');
+    expect(caption).not.toContain('bbox_coord_space');
+  });
+
+  it.each(['two_bottom_focus', 'unknown_layout', null])('版式 %s 不匹配时兼容原四格模板', layout => {
+    const panels = [firstPanel, lamp, lamp, lamp];
+    const legacy = parseComicPlan(wrappedPlan({ ...plan, pages: [{ panels }] }), story, 1);
+    const withLayout = parseComicPlan(wrappedPlan({ ...plan, pages: [{ panels, layout }] }), story, 1);
+    expect(compileComicPrompts(withLayout, { layoutMode: 'absolute', canvas })).toEqual(
+      compileComicPrompts(legacy, { layoutMode: 'absolute', canvas }),
+    );
+  });
+
   it('忽略旧回复里的 style，排版说明不再拼入画风', () => {
     const parsed = parseComicPlan(wrappedPlan({ ...plan, style: 'Legacy style marker' }), story, 2);
     expect(parsed).not.toHaveProperty('style');

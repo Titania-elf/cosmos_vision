@@ -1,289 +1,430 @@
 <template>
-  <template v-for="floor in floorViews" :key="floor.key">
-    <Teleport :to="floor.actions">
-      <button
-        v-if="settings.comic.enabled"
-        type="button"
-        class="mes_button cv-comic-message-action fa-solid fa-book-open"
-        title="画漫画"
-        aria-label="画漫画"
-        :disabled="floor.busy"
-        @click.stop="openComicDialog(floor)"
-      />
-    </Teleport>
-    <Teleport :to="floor.tail">
-      <section v-if="floor.job || floor.batches.length" class="cv-inline-comic" aria-label="本楼漫画">
-        <div v-if="floor.job" class="cv-comic-status">
-          <p role="status">{{ describeJob(floor.job) }}</p>
-          <button
-            v-if="settings.comic.enabled && floor.job.phase === 'failed' && floor.job.plan"
-            type="button"
-            class="menu_button cv-comic-action"
-            @click="resume(floor.reply)"
-          >继续第 {{ floor.job.batch.imagePaths.length + 1 }} 页</button>
-        </div>
-        <details v-for="(batch, batchIndex) in floor.batches" :key="batch.id" :open="batchIndex === floor.batches.length - 1">
-          <summary>
-            漫画 {{ batchIndex + 1 }}
-            <span>{{ batch.imagePaths.length }} / {{ batch.pageCount }} 页</span>
-          </summary>
-          <ol class="cv-comic-pages">
-            <li v-for="(path, index) in batch.imagePaths" :key="path">
-              <figure>
-                <img :src="path" :alt="`漫画第 ${index + 1} 页`" loading="lazy" decoding="async" />
-                <figcaption>第 {{ index + 1 }} / {{ batch.pageCount }} 页</figcaption>
-              </figure>
-            </li>
-          </ol>
-          <button
-            v-if="settings.comic.enabled && !floor.busy"
-            type="button"
-            class="menu_button cv-comic-action"
-            @click="startFloorComic(floor, batch.pageCount)"
-          >重新生成</button>
-        </details>
-      </section>
-    </Teleport>
-  </template>
-
   <Dialog
-    :visible="settings.comic.enabled && dialogFloor !== null"
-    header="画漫画"
+    v-model:visible="visible"
     modal
-    :style="{ width: 'min(25rem, calc(100vw - 2rem))' }"
-    @update:visible="visible => { if (!visible) dialogFloor = null; }"
+    block-scroll
+    append-to="body"
+    :base-z-index="30000"
+    :show-header="false"
+    :draggable="false"
+    :content-style="dialogContentStyle"
+    class="cv-comic-dialog cosmos-vision-root"
+    :class="{ [DARK_CLASS]: darkMode }"
+    aria-label="漫画台"
   >
-    <div class="cv-field">
-      <span id="cv-comic-page-label">漫画张数</span>
-      <SelectButton
-        v-model="pageCount"
-        :options="pageOptions"
-        :allow-empty="false"
-        aria-labelledby="cv-comic-page-label"
-        fluid
-      />
-      <p class="cv-field-hint">用当前回复的完整剧情一次规划全部页，按顺序出图。</p>
-    </div>
-    <template #footer>
-      <Button label="取消" text @click="dialogFloor = null" />
-      <Button label="画漫画" :disabled="!isComicPageCount(pageCount)" @click="submitComicDialog" />
-    </template>
+    <section class="cv-comic-workbench">
+      <header class="cv-comic-header">
+        <div class="cv-comic-heading">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="3.5" width="16" height="17" rx="3" />
+            <path d="M4 10.5h16m-9 0v10" />
+          </svg>
+          <h2>漫画台</h2>
+        </div>
+        <div v-if="scope" class="cv-comic-toolbar">
+          <button
+            type="button"
+            class="cv-comic-button cv-comic-button--quiet cv-comic-shelf-toggle"
+            :aria-expanded="shelfOpen"
+            aria-controls="cv-comic-shelf"
+            @click="shelfOpen = !shelfOpen; if (shelfOpen) composerOpen = false"
+          ><i class="fa-solid fa-list-ul" aria-hidden="true" />本聊天漫画</button>
+          <button
+            v-if="canCreate"
+            type="button"
+            class="cv-comic-button cv-comic-button--tint"
+            :aria-expanded="composerOpen"
+            aria-controls="cv-comic-composer"
+            @click="toggleComposer"
+          ><i class="fa-solid" :class="composerOpen ? 'fa-minus' : 'fa-plus'" aria-hidden="true" />新建漫画</button>
+        </div>
+        <button type="button" class="cv-comic-button cv-comic-button--icon cv-comic-close" aria-label="关闭漫画台" title="关闭" @click="open = false">
+          <i class="fa-solid fa-xmark" aria-hidden="true" />
+        </button>
+      </header>
+
+      <form v-if="composerOpen && canCreate" id="cv-comic-composer" class="cv-comic-composer" @submit.prevent="submitComposer">
+        <div class="cv-comic-source-field">
+          <label for="cv-comic-source">作画楼层</label>
+          <select id="cv-comic-source" ref="sourceSelect" class="cv-comic-select" :value="selectedTarget?.key ?? ''" @change="selectTarget">
+            <option value="" disabled>选择一条 AI 回复</option>
+            <option v-for="target in targets" :key="target.key" :value="target.key">{{ describeReply(target.reply) }}</option>
+          </select>
+          <p v-if="selectedTarget" class="cv-comic-source-preview">{{ sourcePreview || '这条回复没有可读的正文。' }}</p>
+          <p v-else-if="targetKey" class="cv-comic-source-preview">原先选中的回复已变化，请重新选择楼层。</p>
+          <p v-else class="cv-comic-source-preview">暂无可选的已完成 AI 回复。</p>
+          <button v-if="hasEarlierFloors" type="button" class="cv-comic-button cv-comic-button--quiet cv-comic-load-more" :disabled="loadingEarlier" @click="loadEarlierFloors">
+            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true" />{{ loadingEarlier ? '正在加载…' : '加载更早楼层' }}
+          </button>
+        </div>
+        <div class="cv-comic-create-controls">
+          <fieldset class="cv-comic-count">
+            <legend>漫画页数</legend>
+            <div class="cv-comic-count-options">
+              <label v-for="count in pageOptions" :key="count">
+                <input v-model.number="pageCount" type="radio" name="cv-comic-page-count" :value="count" />
+                <span>{{ count }}</span>
+              </label>
+            </div>
+          </fieldset>
+          <button type="submit" class="cv-comic-button cv-comic-button--primary" :disabled="!selectedTarget || !sourcePreview || targetBusy || !isComicPageCount(pageCount)">
+            开始生成<i class="fa-solid fa-arrow-right" aria-hidden="true" />
+          </button>
+        </div>
+        <p v-if="composerError || targetBusy" class="cv-comic-form-note" :role="composerError ? 'alert' : 'status'">
+          {{ composerError || '这个回复版本已有漫画在生成。' }}
+        </p>
+      </form>
+
+      <div v-if="scope" class="cv-comic-body" :class="{ 'cv-comic-body--shelf-open': shelfOpen }">
+        <aside id="cv-comic-shelf" class="cv-comic-shelf" aria-label="本聊天漫画">
+          <div class="cv-comic-shelf-title"><h3>本聊天漫画</h3><span>{{ shelfEntries.length }} 批</span></div>
+          <div class="cv-comic-shelf-scroll custom-scrollbar">
+            <p v-if="!shelfEntries.length" class="cv-comic-shelf-empty">还没有保存的漫画。</p>
+            <section v-for="group in shelfGroups" :key="group.mesId" class="cv-comic-shelf-group">
+              <h4>第 {{ group.mesId }} 楼</h4>
+              <button
+                v-for="entry in group.entries"
+                :key="entry.batch.id"
+                type="button"
+                class="cv-comic-edition"
+                :aria-current="entry.batch.id === selectedId ? 'true' : undefined"
+                @click="selectEdition(entry.batch.id)"
+              >
+                <span class="cv-comic-edition-label">
+                  <strong>第 {{ entry.ordinal }} 批</strong>
+                  <small>回复版本 {{ entry.batch.swipeId + 1 }}</small>
+                </span>
+                <span class="cv-comic-edition-state">{{ describeEdition(entry) }}</span>
+              </button>
+            </section>
+          </div>
+        </aside>
+
+        <main class="cv-comic-read-pane" aria-label="阅读漫画">
+          <template v-if="selectedEdition">
+            <div class="cv-comic-reading-header">
+              <div class="cv-comic-reading-title">
+                <h3 ref="readerHeading" tabindex="-1">第 {{ selectedEdition.batch.mesId }} 楼漫画</h3>
+                <p>回复版本 {{ selectedEdition.batch.swipeId + 1 }}<span aria-hidden="true"> / </span>第 {{ selectedEdition.ordinal }} 批</p>
+              </div>
+              <div v-if="canResume || showRegeneration" class="cv-comic-reading-actions">
+                <button v-if="canResume" type="button" class="cv-comic-button cv-comic-button--tint" @click="resumeSelected">
+                  继续第 {{ selectedEdition.batch.imagePaths.length + 1 }} 页
+                </button>
+                <button v-if="showRegeneration" type="button" class="cv-comic-button cv-comic-button--quiet" :disabled="Boolean(regenerationHint)" @click="regenerateSelected">
+                  <i class="fa-solid fa-rotate-right" aria-hidden="true" />整批重新生成
+                </button>
+              </div>
+            </div>
+            <div v-if="readerStatus || readerError || regenerationHint" class="cv-comic-reading-status" :class="{ 'cv-comic-reading-status--error': readerError || selectedEdition.job?.phase === 'failed' }">
+              <p v-if="readerError" role="alert">{{ readerError }}</p>
+              <p v-if="readerStatus" role="status">{{ readerStatus }}</p>
+              <p v-if="regenerationHint">{{ regenerationHint }}</p>
+            </div>
+            <ComicPageReader :key="selectedEdition.batch.id" :image-paths="selectedEdition.batch.imagePaths" :page-count="selectedEdition.batch.pageCount">
+              <template #empty>
+                <i class="fa-regular fa-file-image" aria-hidden="true" />
+                <h3>这批还没有可读的页面</h3>
+                <p>第一张图保存后会显示在这里。</p>
+              </template>
+            </ComicPageReader>
+          </template>
+          <div v-else class="cv-comic-empty cv-comic-stage-empty">
+            <i class="fa-solid fa-book-open" aria-hidden="true" />
+            <h3>{{ canCreate ? '从一楼剧情开始' : '这段聊天还没有漫画' }}</h3>
+            <p>{{ canCreate ? '点「新建漫画」，选一条 AI 回复和页数。' : '开启漫画模式后，就能在这里把整楼回复画成漫画。' }}</p>
+          </div>
+        </main>
+      </div>
+      <div v-else class="cv-comic-empty cv-comic-stage-empty">
+        <i class="fa-regular fa-comments" aria-hidden="true" />
+        <h3>先打开一段聊天</h3>
+        <p>漫画台只显示当前聊天的漫画。</p>
+      </div>
+    </section>
   </Dialog>
 </template>
 
 <script setup lang="ts">
-import { chat, event_types, eventSource, is_send_press } from '@sillytavern/script';
+import { chat, event_types, eventSource, is_send_press, showMoreMessages } from '@sillytavern/script';
+import { storeToRefs } from 'pinia';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
 import { isComicPageCount, MAX_COMIC_PAGES, MIN_COMIC_PAGES } from '@/constants/comic';
+import { DARK_CLASS } from '@/constants/default-settings';
 import { isComicJobBusy, useComicGeneration } from '@/composables/useComicGeneration';
-import {
-  comicReplyKey,
-  isSameComicReplyPosition,
-  readComicFloorStory,
-  readCurrentComicReply,
-  type ComicReply,
-} from '@/services/comic/reply';
-import { readSavedComicBatches } from '@/services/comic/storage';
-import { getCurrentChatScope } from '@/services/sillytavern/chats';
+import ComicPageReader from '@/panel/components/ComicPageReader.vue';
+import '@/panel/styles/comic-workspace.css';
+import { comicReplyKey, isSameComicReplyPosition, readComicFloorStory, readCurrentComicReply, type ComicReply } from '@/services/comic/reply';
+import { readSavedComicBatches, type ComicBatchRecord } from '@/services/comic/storage';
+import { getCurrentChatScope, isSameChatScope, type ChatScope } from '@/services/sillytavern/chats';
 import { useSettingsStore } from '@/store/settings';
 
-interface ComicFloorMount {
+interface ComicTarget {
   key: string;
   reply: ComicReply;
   element: HTMLElement;
-  actions: HTMLElement;
-  tail: HTMLElement;
 }
 
-const CHAT_EVENTS = [
-  event_types.CHAT_CHANGED,
+const CHAT_RENDER_EVENTS = [
   event_types.MORE_MESSAGES_LOADED,
   event_types.CHARACTER_MESSAGE_RENDERED,
   event_types.MESSAGE_UPDATED,
   event_types.MESSAGE_SWIPED,
   event_types.MESSAGE_SWIPE_DELETED,
   event_types.MESSAGE_DELETED,
+  event_types.GENERATION_STARTED,
   event_types.GENERATION_ENDED,
   event_types.GENERATION_STOPPED,
 ];
-// 和普通楼层生图一致，只使用已经应用的配置，不读取弹窗草稿。
-const { savedSettings: settings } = useSettingsStore();
-const floors = shallowRef<ComicFloorMount[]>([]);
-const batches = shallowRef<ReturnType<typeof readSavedComicBatches>>([]);
-const dialogFloor = shallowRef<ComicFloorMount | null>(null);
+const dialogContentStyle = { padding: '0', display: 'flex', flex: '1', minHeight: '0', overflow: 'hidden' } as const;
+const open = defineModel<boolean>('open', { default: false });
+const store = useSettingsStore();
+const { savedSettings: settings } = store;
+const { darkMode } = storeToRefs(store);
+const visible = computed({ get: () => open.value && settings.enabled, set: (value: boolean) => { open.value = value; } });
+const scope = shallowRef<ChatScope | null>(null);
+const targets = shallowRef<ComicTarget[]>([]);
+const savedBatches = shallowRef<ComicBatchRecord[]>([]);
+const canCreate = computed(() => settings.enabled && settings.comic.enabled && !!scope.value);
+const shelfOpen = ref(false);
+const composerOpen = ref(false);
+const selectedId = ref('');
+const targetKey = ref('');
+const sourceSelect = ref<HTMLSelectElement | null>(null);
+const readerHeading = ref<HTMLElement | null>(null);
+const hasEarlierFloors = ref(false);
+const loadingEarlier = ref(false);
 const pageCount = ref(MIN_COMIC_PAGES);
 const pageOptions = Array.from({ length: MAX_COMIC_PAGES }, (_, index) => index + 1);
-const { jobs, start, resume } = useComicGeneration(settings, () => { batches.value = readSavedComicBatches(); });
-let frame: number | null = null;
+const composerError = ref('');
+const readerError = ref('');
 
-const floorViews = computed(() => floors.value.map(floor => {
-  const job = jobs.get(floor.key);
-  return {
-    ...floor,
-    job,
-    busy: isComicJobBusy(job),
-    batches: batches.value.filter(batch => isSameComicReplyPosition(batch, floor.reply)),
-  };
-}));
-
-type ComicJobView = NonNullable<(typeof floorViews.value)[number]['job']>;
-
-function describeJob(job: ComicJobView): string {
-  if (job.phase === 'planning') return `正在规划 ${job.batch.pageCount} 页漫画…`;
-  const page = job.batch.imagePaths.length + 1;
-  if (job.phase === 'rendering') return `正在生成第 ${page} / ${job.batch.pageCount} 页…`;
-  if (!job.plan) return `漫画规划失败：${job.error}`;
-  return job.rendering ? `第 ${page} 页未完成：${job.error}` : `漫画已规划，暂不能生图：${job.error}`;
+// 任务宿主独立于 Dialog 可见性；关窗口不会销毁本页会话里的分镜或待保存成图。
+const { jobs, start, resume } = useComicGeneration(settings, () => {
+  if (isSameChatScope(scope.value, getCurrentChatScope())) savedBatches.value = readSavedComicBatches();
+});
+type ComicJobView = NonNullable<ReturnType<typeof jobs.get>>;
+interface ShelfEntry {
+  batch: ComicBatchRecord;
+  job?: ComicJobView;
+  ordinal: number;
 }
 
-function refreshFloors(): void {
-  const scope = settings.enabled ? getCurrentChatScope() : null;
-  if (!scope) {
-    floors.value = [];
-    batches.value = [];
-    dialogFloor.value = null;
-    return;
+const shelfEntries = computed<ShelfEntry[]>(() => {
+  const entries = new Map<string, Omit<ShelfEntry, 'ordinal'>>();
+  for (const batch of savedBatches.value) entries.set(batch.id, { batch });
+  for (const job of jobs.values()) {
+    if (isSameChatScope(scope.value, job.reply.scope)) entries.set(job.batch.id, { batch: job.batch, job });
   }
-  batches.value = readSavedComicBatches();
-  const found: ComicFloorMount[] = [];
+  const counts = new Map<string, number>();
+  return [...entries.values()].map(entry => {
+    const key = `${entry.batch.mesId}:${entry.batch.swipeId}`;
+    const ordinal = (counts.get(key) ?? 0) + 1;
+    counts.set(key, ordinal);
+    return { ...entry, ordinal };
+  });
+});
+const shelfGroups = computed(() => {
+  const groups = new Map<number, ShelfEntry[]>();
+  for (const entry of [...shelfEntries.value].reverse()) {
+    const entries = groups.get(entry.batch.mesId) ?? [];
+    entries.push(entry);
+    groups.set(entry.batch.mesId, entries);
+  }
+  return [...groups].sort(([a], [b]) => b - a).map(([mesId, entries]) => ({ mesId, entries }));
+});
+const selectedEdition = computed(() => shelfEntries.value.find(entry => entry.batch.id === selectedId.value));
+const selectedTarget = computed(() => targets.value.find(target => target.key === targetKey.value));
+const sourcePreview = computed(() => {
+  if (!composerOpen.value || !selectedTarget.value) return '';
+  const text = readComicFloorStory(selectedTarget.value.element).replace(/\s+/g, ' ').trim();
+  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+});
+const targetBusy = computed(() => !!selectedTarget.value && isComicJobBusy(jobs.get(selectedTarget.value.key)));
+const regenerationTarget = computed(() => {
+  const batch = selectedEdition.value?.batch;
+  return batch && targets.value.find(target => isSameComicReplyPosition(target.reply, batch));
+});
+const showRegeneration = computed(() => canCreate.value && !!selectedEdition.value && !isComicJobBusy(selectedEdition.value.job));
+const regenerationHint = computed(() => {
+  if (!showRegeneration.value) return '';
+  if (!regenerationTarget.value) return '加载原楼层并切回该回复版本后，可整批重新生成。';
+  return isComicJobBusy(jobs.get(regenerationTarget.value.key)) ? '这个回复版本已有漫画在生成。' : '';
+});
+const canResume = computed(() => canCreate.value && selectedEdition.value?.job?.phase === 'failed' && !!selectedEdition.value.job.plan);
+const readerStatus = computed(() => {
+  const entry = selectedEdition.value;
+  if (!entry) return '';
+  const { batch, job } = entry;
+  const nextPage = batch.imagePaths.length + 1;
+  if (job?.phase === 'planning') return `正在规划 ${batch.pageCount} 页漫画…`;
+  if (job?.phase === 'rendering') return `正在${job.pendingImage ? '保存' : '生成'}第 ${nextPage} / ${batch.pageCount} 页…`;
+  if (job?.phase === 'failed') {
+    if (!job.plan) return `漫画规划失败：${job.error}`;
+    return job.rendering ? `第 ${nextPage} 页未完成：${job.error}` : `漫画已规划，暂不能生图：${job.error}`;
+  }
+  return batch.imagePaths.length < batch.pageCount ? `本批未完成，已保存 ${batch.imagePaths.length} / ${batch.pageCount} 页。` : '';
+});
+let refreshFrame: number | null = null;
+
+function describeReply(reply: ComicReply): string {
+  return `第 ${reply.mesId} 楼 · 回复版本 ${reply.swipeId + 1}`;
+}
+
+function describeEdition(entry: ShelfEntry): string {
+  if (entry.job?.phase === 'planning') return '规划中';
+  if (entry.job?.phase === 'failed' && !entry.batch.imagePaths.length) return '未完成';
+  return `${entry.batch.imagePaths.length} / ${entry.batch.pageCount} 页`;
+}
+
+function isWritingReply(mesId: number): boolean {
+  return is_send_press && mesId === chat.length - 1;
+}
+
+function refreshWorkspace(): void {
+  const current = settings.enabled ? getCurrentChatScope() : null;
+  if ((scope.value || current) && !isSameChatScope(scope.value, current)) {
+    scope.value = current;
+    savedBatches.value = [];
+    targets.value = [];
+    selectedId.value = '';
+    targetKey.value = '';
+    composerOpen.value = false;
+    shelfOpen.value = false;
+    composerError.value = '';
+    readerError.value = '';
+    hasEarlierFloors.value = false;
+  }
+  if (!current || !visible.value) return;
+  savedBatches.value = readSavedComicBatches();
+  const found: ComicTarget[] = [];
+  let firstLoaded = chat.length;
   for (const element of document.querySelectorAll<HTMLElement>('#chat > .mes[mesid]')) {
-    const actions = element.querySelector<HTMLElement>('.mes_buttons .extraMesButtons');
-    const tail = element.querySelector<HTMLElement>('.mes_block');
-    if (!actions || !tail) continue;
-    const reply = readCurrentComicReply(Number(element.getAttribute('mesid')), scope);
-    if (!reply) continue;
-    found.push({ key: comicReplyKey(reply), reply, element, actions, tail });
+    const mesId = Number(element.getAttribute('mesid'));
+    if (!Number.isInteger(mesId) || mesId < 0 || mesId >= chat.length) continue;
+    firstLoaded = Math.min(firstLoaded, mesId);
+    if (isWritingReply(mesId) || !element.querySelector('.mes_text')) continue;
+    const reply = readCurrentComicReply(mesId, current);
+    if (reply) found.push({ key: comicReplyKey(reply), reply, element });
   }
-  floors.value = found;
-  if (dialogFloor.value) dialogFloor.value = found.find(floor => floor.key === dialogFloor.value?.key) ?? null;
+  targets.value = found.sort((a, b) => b.reply.mesId - a.reply.mesId);
+  hasEarlierFloors.value = firstLoaded > 0;
+  if (composerOpen.value && !targetKey.value) targetKey.value = targets.value[0]?.key ?? '';
 }
 
 function scheduleRefresh(): void {
-  if (frame !== null) return;
-  frame = requestAnimationFrame(() => {
-    frame = null;
-    refreshFloors();
+  if (!visible.value || refreshFrame !== null) return;
+  refreshFrame = requestAnimationFrame(() => {
+    refreshFrame = null;
+    refreshWorkspace();
   });
 }
 
-function assertCurrentFloor(floor: ComicFloorMount): void {
-  const actual = readCurrentComicReply(floor.reply.mesId);
-  if (!actual || comicReplyKey(actual) !== floor.key || !floor.element.isConnected) {
-    throw new Error('当前回复已切换，请在要画的回复上重新操作');
-  }
-  if (is_send_press && actual.mesId === chat.length - 1) throw new Error('请等这条回复写完再画漫画');
+function selectEdition(id: string, focusReader = shelfOpen.value): void {
+  selectedId.value = id;
+  shelfOpen.value = false;
+  readerError.value = '';
+  if (focusReader) void nextTick(() => readerHeading.value?.focus({ preventScroll: true }));
 }
 
-function openComicDialog(floor: ComicFloorMount): void {
+async function toggleComposer(): Promise<void> {
+  if (!canCreate.value) return;
+  composerOpen.value = !composerOpen.value;
+  if (!composerOpen.value) return;
+  shelfOpen.value = false;
+  targetKey.value = '';
+  pageCount.value = MIN_COMIC_PAGES;
+  composerError.value = '';
+  refreshWorkspace();
+  await nextTick();
+  sourceSelect.value?.focus();
+}
+
+function selectTarget(event: Event): void {
+  targetKey.value = (event.target as HTMLSelectElement).value;
+  composerError.value = '';
+}
+
+async function loadEarlierFloors(): Promise<void> {
+  if (loadingEarlier.value || !hasEarlierFloors.value || !isSameChatScope(scope.value, getCurrentChatScope())) return;
+  loadingEarlier.value = true;
+  composerError.value = '';
   try {
-    assertCurrentFloor(floor);
-    pageCount.value = MIN_COMIC_PAGES;
-    dialogFloor.value = floor;
+    await showMoreMessages(20);
+    refreshWorkspace();
   } catch (error) {
-    reportComicError(error);
+    composerError.value = error instanceof Error ? error.message : '无法加载更早楼层';
+  } finally {
+    loadingEarlier.value = false;
   }
 }
 
-function submitComicDialog(): void {
-  const floor = dialogFloor.value;
-  if (!floor || !isComicPageCount(pageCount.value)) return;
-  dialogFloor.value = null;
-  void startFloorComic(floor, pageCount.value);
-}
-
-async function startFloorComic(floor: ComicFloorMount, count: number): Promise<void> {
+async function startFromTarget(target: ComicTarget, count: number, errorText: typeof composerError): Promise<void> {
+  errorText.value = '';
   try {
-    assertCurrentFloor(floor);
-    await start(floor.reply, readComicFloorStory(floor.element), count);
+    const reply = readCurrentComicReply(target.reply.mesId);
+    if (!reply || comicReplyKey(reply) !== target.key || !target.element.isConnected
+      || target.element.getAttribute('mesid') !== String(reply.mesId)) {
+      throw new Error('原回复已切换或未加载，请重新选择楼层。');
+    }
+    if (isWritingReply(reply.mesId)) throw new Error('请等这条回复写完再画漫画。');
+    const previous = jobs.get(target.key);
+    const pending = start(reply, readComicFloorStory(target.element), count);
+    const job = jobs.get(target.key);
+    if (job && job !== previous) {
+      composerOpen.value = false;
+      selectEdition(job.batch.id, true);
+    }
+    await pending;
   } catch (error) {
-    reportComicError(error);
+    errorText.value = error instanceof Error ? error.message : '无法开始画漫画';
   }
 }
 
-function reportComicError(error: unknown): void {
-  toastr.error(error instanceof Error ? error.message : '无法开始画漫画');
+function submitComposer(): void {
+  if (!canCreate.value || !selectedTarget.value || targetBusy.value || !isComicPageCount(pageCount.value)) return;
+  void startFromTarget(selectedTarget.value, pageCount.value, composerError);
 }
 
-onMounted(() => {
-  for (const event of CHAT_EVENTS) eventSource.makeLast(event, scheduleRefresh);
-  refreshFloors();
+function regenerateSelected(): void {
+  if (!showRegeneration.value || regenerationHint.value || !regenerationTarget.value || !selectedEdition.value) return;
+  void startFromTarget(regenerationTarget.value, selectedEdition.value.batch.pageCount, readerError);
+}
+
+function resumeSelected(): void {
+  const job = selectedEdition.value?.job;
+  if (!canResume.value || !job) return;
+  readerError.value = '';
+  void resume(job.reply);
+}
+
+watch(shelfEntries, entries => {
+  if (!entries.some(entry => entry.batch.id === selectedId.value)) selectedId.value = entries.at(-1)?.batch.id ?? '';
 });
-watch(() => settings.enabled, scheduleRefresh);
+watch(visible, isVisible => {
+  if (isVisible) refreshWorkspace();
+  else {
+    composerOpen.value = false;
+    shelfOpen.value = false;
+  }
+});
+watch(() => settings.enabled, enabled => {
+  if (!enabled) open.value = false;
+  refreshWorkspace();
+});
 watch(() => settings.comic.enabled, enabled => {
-  if (!enabled) dialogFloor.value = null;
+  if (!enabled) composerOpen.value = false;
+});
+onMounted(() => {
+  eventSource.makeLast(event_types.CHAT_CHANGED, refreshWorkspace);
+  for (const event of CHAT_RENDER_EVENTS) eventSource.makeLast(event, scheduleRefresh);
+  refreshWorkspace();
 });
 onUnmounted(() => {
-  for (const event of CHAT_EVENTS) eventSource.removeListener(event, scheduleRefresh);
-  if (frame !== null) cancelAnimationFrame(frame);
+  eventSource.removeListener(event_types.CHAT_CHANGED, refreshWorkspace);
+  for (const event of CHAT_RENDER_EVENTS) eventSource.removeListener(event, scheduleRefresh);
+  if (refreshFrame !== null) cancelAnimationFrame(refreshFrame);
 });
 </script>
-
-<style scoped>
-.cv-comic-message-action {
-  border: 0;
-  background: transparent;
-  color: inherit;
-}
-.cv-comic-message-action:disabled {
-  cursor: wait;
-  opacity: 0.45;
-}
-.cv-inline-comic {
-  box-sizing: border-box;
-  width: min(100%, 45rem);
-  margin-block: 0.85rem 0.5rem;
-  padding-inline-start: 0.75rem;
-  border-inline-start: 2px solid var(--SmartThemeBorderColor, #595a63);
-  color: var(--SmartThemeBodyColor, #e2e3e9);
-  text-align: start;
-}
-.cv-inline-comic details + details {
-  margin-top: 0.6rem;
-}
-.cv-inline-comic summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.cv-inline-comic summary > span,
-.cv-comic-pages figcaption {
-  margin-inline-start: 0.6rem;
-  font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  color: var(--SmartThemeEmColor, #aeb5cb);
-}
-.cv-comic-status {
-  margin-bottom: 0.6rem;
-}
-.cv-comic-status p {
-  margin: 0 0 0.3rem;
-  overflow-wrap: anywhere;
-}
-.cv-comic-pages {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0.6rem 0;
-  padding: 0;
-  list-style: none;
-}
-.cv-comic-pages figure {
-  margin: 0;
-}
-.cv-comic-pages img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-}
-.cv-comic-pages figcaption {
-  margin: 0.25rem 0 0;
-}
-.cv-comic-action {
-  margin-inline-start: 0;
-}
-.cv-comic-message-action:focus-visible,
-.cv-inline-comic summary:focus-visible,
-.cv-comic-action:focus-visible {
-  outline: 2px solid var(--SmartThemeQuoteColor, #a2b8ed);
-  outline-offset: 2px;
-}
-</style>

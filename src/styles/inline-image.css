@@ -28,11 +28,38 @@
   gap: 0.5em;
 }
 
-/* Speed Dial 菜单（出现在主按钮下方） */
+/* 贴在主按钮外沿，菜单展开不会移动悬浮球；靠近底边时向上展开。 */
 .cv-speed-dial-menu {
-  @apply flex flex-col items-center;
+  @apply absolute flex flex-col items-center;
+  inset-inline: 0;
+  top: calc(100% + 0.5em);
   gap: 0.5em;
-  order: 2;
+}
+
+.cv-speed-dial-menu--above {
+  top: auto;
+  bottom: calc(100% + 0.5em);
+}
+
+.cv-speed-dial-menu > .cv-speed-dial-comic > svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.cv-speed-dial-menu > .cv-speed-dial-comic:hover {
+  background: color-mix(in srgb, var(--cv-primary-container) 18%, var(--cv-surface-container-high));
+}
+
+.cv-speed-dial-menu > button:focus-visible {
+  outline: 2px solid var(--cv-primary-container);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .cv-speed-dial-menu > .cv-speed-dial-comic {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .cv-speed-dial-menu > button {
